@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 490" width="760" height="490">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#e1d5bf"/><stop offset="1" stop-color="#a69b88"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#b3372d"/><stop offset="1" stop-color="#722620"/>
+    </linearGradient>
+    <pattern id="flecks" width="29" height="31" patternUnits="userSpaceOnUse">
+      <path d="M2 5h3m11 7h2m3 12h4M9 27h2M23 3h2" stroke="#43382b" opacity=".22"/>
+      <path d="M10 1h2m2 15h4M1 22h2m22-9h2" stroke="#f6e6cf" opacity=".65"/>
+    </pattern>
+    <pattern id="slats" width="5" height="7" patternUnits="userSpaceOnUse">
+      <path d="M0 6h5" stroke="#3a201f" opacity=".48"/>
+    </pattern>
+  </defs>
+
+  <!-- Concreto, juntas y sombra del edificio contiguo. -->
+  <path fill="#8ca5ad" d="M0 0h760v490H0z"/>
+  <path fill="#536064" d="M693 0h44v382h-44z"/>
+  <path d="M704 16h31m-31 29h31m-31 29h31m-31 29h31m-31 29h31m-31 29h31m-31 29h31m-31 29h31" stroke="#303a40" stroke-width="8"/>
+  <path d="M0 0h681l15 346-696 85z" fill="url(#wall)"/>
+  <path d="M0 0h681l15 346-696 85z" fill="url(#flecks)"/>
+  <path d="M23 0h66v420l-66 8zM181 0h11v405l-11 1zM649 0h20l17 352-19 3z" fill="#403a36" opacity=".72"/>
+  <path d="M0 57h683M0 165h688M0 277h694" stroke="#514538" stroke-opacity=".23" stroke-width="2"/>
+  <path d="M0 318l694-44 2 72L0 431z" fill="#514e49" opacity=".58"/>
+  <path d="M118 53l19-2v23l-19 2zm32-3 16-2v22l-16 2z" fill="#66574a"/>
+  <path d="M89 215l75-7v63l-75 8z" fill="#4b3832" stroke="#544e45" stroke-width="6"/>
+  <path d="M95 221l62-6v49l-62 7z" fill="#aaafa8"/>
+  <path d="m124 219 2 49m-31-26 62-7" stroke="#a33b31" stroke-width="6"/>
+
+  <!-- Rótulo pintado directamente sobre la fachada. -->
+  <g transform="translate(413 103) rotate(-6)">
+    <text x="0" y="0" text-anchor="middle" fill="#a12825" font-family="Impact, Haettenschweiler, sans-serif" font-weight="900" font-style="italic" font-size="61" textLength="365" lengthAdjust="spacingAndGlyphs">AMMUNATION</text>
+    <text x="0" y="27" text-anchor="middle" fill="#8c2b27" font-family="Arial, sans-serif" font-weight="900" font-size="17" letter-spacing="3">INDOOR SHOOTING RANGE</text>
+    <path d="M-182 36h364" stroke="#85312d" stroke-width="2" stroke-dasharray="44 4 11 3"/>
+  </g>
+
+  <!-- Entrada, cortina metálica, carteles y vidrios. -->
+  <path d="M223 171l390-39 9 217-401 48z" fill="#292525"/>
+  <path d="M240 188l359-38 7 192-367 45z" fill="url(#steel)"/>
+  <path d="M240 188l359-38 2 43-360 42z" fill="url(#slats)"/>
+  <path d="M309 228l214-25 5 142-218 27z" fill="#672824" stroke="#501f20" stroke-width="6"/>
+  <path d="M321 237l90-10 3 126-91 12zM426 226l86-10 5 126-89 11z" fill="#a23a32" stroke="#522522" stroke-width="4"/>
+  <path d="M333 247l66-8 2 66-67 8zM439 237l63-8 2 65-64 8z" fill="#a9a49a" stroke="#5c3732" stroke-width="4"/>
+  <path d="M338 249l46-5-45 59zm106-12 41-5-40 57z" fill="#fff4d5" opacity=".25"/>
+  <path d="M394 312v14m45-19v15" stroke="#dfc7a8" stroke-width="4"/>
+  <path d="m345 267 40-5v19l-40 5z" fill="#daba73"/>
+  <text x="365" y="278" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" font-weight="bold" fill="#50362d" transform="rotate(-6 365 278)">ABIERTO</text>
+  <path d="m539 222 46-5 1 27-46 5z" fill="#e1d7ba"/>
+  <path d="m541 257 42-5 1 39-42 5z" fill="#8f9a76"/>
+  <path d="m545 231 34-4m-33 10 23-3m-22 34 31-4m-31 12 28-3m-27 12 30-4" stroke="#484839" stroke-width="2"/>
+  <path d="m254 244 38-4v20l-38 4zm0 28 36-4v14l-36 5z" fill="#e4d6ba"/>
+
+  <!-- Escalones, barandas y acero pintado. -->
+  <path d="M0 426l760-98v162H0z" fill="#4d5153"/>
+  <path d="M154 402l468-58 46 16-486 65zm28 23 486-65v12l-486 66zm0 13 486-66 30 12-493 72zm23 18 493-72v12l-493 73zm0 13 493-73 29 13-460 81h-62z" fill="#807873" stroke="#3a3336" stroke-width="3"/>
+  <path d="M182 427l486-65m-463 96 493-71" stroke="#ad372e" stroke-width="5" opacity=".83"/>
+  <path d="M96 446v-89l126-19 45 61v37m-171-64 126-19 45 61m-45-76v44M513 446v-62l54-78 132-19 59 54v74m-244-16 54-78 132-20 59 54m-191-50v48m132-66v54" fill="none" stroke="#542722" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M96 442v-85l126-19 45 61v35m-171-64 126-19 45 61M513 441v-57l54-78 132-19 59 54v74m-244-16 54-78 132-20 59 54" fill="none" stroke="#b94a3d" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M596 406l125-19 23 18v71l-148 14z" fill="#283e53" stroke="#222932" stroke-width="4"/>
+  <path d="M586 402l133-21 25 23-148 22z" fill="#35424a" stroke="#24292c" stroke-width="4"/>
+  <path d="M610 401l12 15m8-18 12 15m8-18 12 15m8-18 12 15m8-18 12 15m8-18 12 15" stroke="#23292c" stroke-width="3"/>
+  <path d="m627 447 38-5v26l-38 6z" fill="#ba9f61"/>
+  <text x="646" y="462" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" font-weight="bold" fill="#263647">LS 01</text>
+</svg>

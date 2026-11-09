@@ -1,0 +1,110 @@
+[
+  {
+    "codigo": "gta-combat-pistol",
+    "nombre": "Pistola de combate",
+    "descripcion": "Pistola semiautomática real de diseño compacto.",
+    "precio": "160.00",
+    "clasificacion": "gta",
+    "tipo": "Armas cortas",
+    "imagen": "gta-combat-pistol.svg"
+  },
+  {
+    "codigo": "gta-micro-smg",
+    "nombre": "Micro SMG",
+    "descripcion": "Subfusil real compacto, diseñado para distancias cortas.",
+    "precio": "230.00",
+    "clasificacion": "gta",
+    "tipo": "Subfusiles",
+    "imagen": "gta-micro-smg.svg"
+  },
+  {
+    "codigo": "gta-special-carbine",
+    "nombre": "Carabina especial",
+    "descripcion": "Carabina real de diseño ligero y versátil.",
+    "precio": "360.00",
+    "clasificacion": "gta",
+    "tipo": "Rifles",
+    "imagen": "gta-special-carbine.svg"
+  },
+  {
+    "codigo": "gta-pump-shotgun",
+    "nombre": "Escopeta de corredera",
+    "descripcion": "Escopeta real de corredera para uso deportivo y táctico.",
+    "precio": "290.00",
+    "clasificacion": "gta",
+    "tipo": "Escopetas",
+    "imagen": "gta-pump-shotgun.svg"
+  },
+  {
+    "codigo": "gta-marksman-rifle",
+    "nombre": "Rifle de tirador",
+    "descripcion": "Rifle real de precisión para distancias largas.",
+    "precio": "420.00",
+    "clasificacion": "gta",
+    "tipo": "Francotiradores",
+    "imagen": "gta-marksman-rifle.svg"
+  },
+  {
+    "codigo": "gta-heavy-pistol",
+    "nombre": "Pistola pesada",
+    "descripcion": "Pistola real de gran calibre y diseño robusto.",
+    "precio": "190.00",
+    "clasificacion": "gta",
+    "tipo": "Armas cortas",
+    "imagen": "gta-heavy-pistol.svg"
+  },
+  {
+    "codigo": "vandal",
+    "nombre": "Vandal",
+    "descripcion": "Rifle del arsenal de Valorant con acabado cobrizo en nuestra colección ilustrada.",
+    "precio": "290.00",
+    "clasificacion": "valorant",
+    "tipo": "Rifles",
+    "imagen": "vandal.jpg"
+  },
+  {
+    "codigo": "phantom",
+    "nombre": "Phantom",
+    "descripcion": "Rifle de la colección Valorant presentado en un acabado azul acero.",
+    "precio": "280.00",
+    "clasificacion": "valorant",
+    "tipo": "Rifles",
+    "imagen": "phantom.svg"
+  },
+  {
+    "codigo": "operator",
+    "nombre": "Operator",
+    "descripcion": "Entrada de la colección digital de Valorant con acabado violeta.",
+    "precio": "410.00",
+    "clasificacion": "valorant",
+    "tipo": "Francotiradores",
+    "imagen": "operator.svg"
+  },
+  {
+    "codigo": "sheriff",
+    "nombre": "Sheriff",
+    "descripcion": "Pieza digital de Valorant con ilustración dorada de la colección.",
+    "precio": "140.00",
+    "clasificacion": "valorant",
+    "tipo": "Armas cortas",
+    "imagen": "sheriff.svg"
+  },
+  {
+    "codigo": "ghost",
+    "nombre": "Ghost",
+    "descripcion": "Pieza secundaria del arsenal de Valorant con acabado verde.",
+    "precio": "125.00",
+    "clasificacion": "valorant",
+    "tipo": "Armas cortas",
+    "imagen": "ghost.svg"
+  },
+  {
+    "codigo": "marshal",
+    "nombre": "Marshal",
+    "descripcion": "Pieza digital de la colección con un acabado carmesí.",
+    "precio": "235.00",
+    "clasificacion": "valorant",
+    "tipo": "Francotiradores",
+    "imagen": "marshal.svg"
+  }
+]

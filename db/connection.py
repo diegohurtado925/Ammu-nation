@@ -13,6 +13,8 @@ def get_db_connection():
         password=Config.MYSQL_PASSWORD,
         database=Config.MYSQL_DB,
         port=Config.MYSQL_PORT,
+        charset="utf8mb4",
+        connect_timeout=5,
         cursorclass=DictCursor,
         autocommit=True
     )
