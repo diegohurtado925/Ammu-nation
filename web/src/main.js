@@ -1,0 +1,276 @@
+import { items, setCatalog } from "./catalogo.js";
+import { head } from "./components/ui.js";
+import { createStore } from "./state/shop.js";
+import { request } from "./state/api.js";
+import { home } from "./pages/home.js";
+import { catalog, mountCatalog, productDetail } from "./pages/catalog.js";
+import { cartPage, checkout, ordersPage, receipt } from "./pages/checkout.js";
+import { adminPage } from "./pages/admin.js";
+import { accessDenied, accessPage, accountPage, loginRequired, roleNames } from "./pages/account.js";
+import { about, help } from "./pages/about.js";
+
+const main = document.querySelector("main");
+const count = document.querySelector("#count");
+const status = document.querySelector("#status");
+const sessionLabel = document.querySelector("#session-label");
+
+let storage;
+try {
+  storage = window.localStorage;
+} catch {
+  // El carrito queda en memoria si el navegador bloquea el almacenamiento.
+}
+
+try {
+  const catalogData = await request("catalog");
+  setCatalog(catalogData.items);
+} catch (error) {
+  main.innerHTML = head("Catálogo / Servicio", "Catálogo temporalmente indisponible", "Comprueba que MySQL esté iniciado y que se haya aplicado la migración.");
+  const retry = document.createElement("button");
+  retry.className = "button primary";
+  retry.textContent = "Volver a intentar";
+  retry.addEventListener("click", () => location.reload());
+  main.append(retry);
+  throw error;
+}
+const store = createStore(storage);
+let user = null;
+let orders = [];
+let ordersError = "";
+let toastTimer;
+let returnTo = "";
+let routeVersion = 0;
+let purchase;
+
+const permissions = {
+  cuenta: ["customer", "seller", "admin"],
+  checkout: ["customer"],
+  pedidos: ["customer"],
+  comprobante: ["customer", "seller", "admin"],
+  admin: ["admin"],
+  vendedor: ["seller", "admin"]
+};
+const orderPages = new Set(["pedidos", "comprobante", "admin", "vendedor"]);
+
+// Cada ruta devuelve el HTML de su vista; las rutas con identificador lo reciben como argumento.
+const pages = {
+  inicio: home,
+  armas: () => catalog(),
+  pieza: id => {
+    const item = items.find(product => product.id === id);
+    return item ? productDetail(item) : null;
+  },
+  carrito: () => cartPage(store.cart),
+  checkout: () => checkout(store.cart, user),
+  pedidos: () => ordersPage(orders),
+  comprobante: id => receipt(orders.find(order => order.id === id), user.role),
+  admin: () => adminPage(orders),
+  vendedor: () => adminPage(orders, true),
+  login: () => user ? accountPage(user) : accessPage(false),
+  registro: () => user ? accountPage(user) : accessPage(true),
+  cuenta: () => accountPage(user),
+  nosotros: about,
+  ayuda: help
+};
+
+function currentRoute() {
+  const [page, id] = (location.hash.slice(1) || "inicio").split("/");
+  if (page === "gta") return ["armas", "gta"];
+  if (page === "catalogo") return ["armas", "valorant"];
+  return [page, id];
+}
+
+function render(focus = false) {
+  const [page, id] = currentRoute();
+  const allowed = Object.hasOwn(permissions, page) ? permissions[page] : null;
+
+  let html;
+
+  if (allowed && !user) {
+    returnTo = location.hash;
+    html = loginRequired();
+  } else if (allowed && !allowed.includes(user.role)) {
+    html = accessDenied();
+  } else if (orderPages.has(page) && ordersError) {
+    html = head("Pedidos / Servicio", "No se pudieron cargar los pedidos", "Vuelve a abrir esta página para intentarlo otra vez.");
+  } else {
+    html = Object.hasOwn(pages, page) ? pages[page](id) : null;
+  }
+
+  main.innerHTML = html ??
+    head("Navegación", "Página no encontrada", "Usa la navegación para continuar.") +
+      '<a class="button primary" href="#inicio">Volver al inicio →</a>';
+  count.textContent = store.count;
+  sessionLabel.textContent = user ? `Sesión activa / ${roleNames[user.role]}` : "Estado / Visitante";
+
+  for (const element of document.querySelectorAll("[data-guest]")) element.hidden = Boolean(user);
+  for (const element of document.querySelectorAll("[data-signed]")) element.hidden = !user;
+  for (const element of document.querySelectorAll("[data-role]")) {
+    element.hidden = user?.role !== element.dataset.role;
+  }
+
+  const active = { pieza: "armas", checkout: "carrito" }[page] ?? page;
+  for (const link of document.querySelectorAll("[data-nav]")) {
+    if (link.dataset.nav === active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  mountCatalog(main, page === "armas" ? id : undefined);
+  document.title = `Ammu-Nation · ${main.querySelector("h1").textContent.trim()}`;
+
+  if (focus) {
+    window.scrollTo(0, 0);
+    main.focus({ preventScroll: true });
+  }
+}
+
+// Descarta respuestas de páginas abandonadas y aplica los permisos antes de pedir datos.
+async function openPage(focus = false) {
+  const version = ++routeVersion;
+  const [page] = currentRoute();
+  ordersError = "";
+
+  if (orderPages.has(page) && user && permissions[page].includes(user.role)) {
+    main.innerHTML = head("Pedidos / Servicio", "Cargando pedidos", "Consultando tu cuenta…");
+
+    try {
+      const result = await request("orders");
+      if (version !== routeVersion) return;
+      orders = result.orders;
+    } catch (error) {
+      if (version !== routeVersion) return;
+      orders = [];
+      if (error.status === 401) user = null;
+      else ordersError = error.message;
+    }
+  }
+
+  render(focus);
+}
+
+function announce(message) {
+  status.textContent = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    status.textContent = "";
+  }, 3000);
+}
+
+function go(hash) {
+  if (location.hash === hash) openPage(true);
+  else location.hash = hash;
+}
+
+document.addEventListener("click", async event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+
+  const { add, change, id, logout } = button.dataset;
+
+  if (logout !== undefined) {
+    button.disabled = true;
+
+    try {
+      await request("logout", "POST");
+      user = null;
+      orders = [];
+      returnTo = "";
+      go("#inicio");
+      announce("Sesión cerrada.");
+    } catch (error) {
+      announce(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  } else if (add || change) {
+    const updated = store.changeQuantity(add ?? id, add ? 1 : Number(change));
+    count.textContent = store.count;
+
+    if (change && updated) {
+      render();
+      (
+        main.querySelector(`[data-change="${change}"][data-id="${id}"]`) ??
+        main.querySelector("button, a") ??
+        main
+      ).focus();
+    }
+
+    announce(
+      updated
+        ? add
+          ? "Artículo añadido al carrito."
+          : "Carrito actualizado."
+        : "La cantidad seleccionada no está disponible."
+    );
+  }
+});
+
+main.addEventListener("submit", async event => {
+  const form = event.target;
+  if (!form.matches("[data-auth], #checkout-form, [data-order]")) return;
+
+  event.preventDefault();
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled || !form.checkValidity()) return;
+
+  button.disabled = true;
+  const data = Object.fromEntries(new FormData(form));
+  const errorMessage = form.querySelector(".form-error");
+
+  if (errorMessage) errorMessage.textContent = "";
+
+  try {
+    if (form.dataset.auth) {
+      user = (await request(form.dataset.auth, "POST", data)).user;
+      const destination = returnTo || "#cuenta";
+      returnTo = "";
+      go(destination);
+      announce("Sesión iniciada.");
+    } else if (form.id === "checkout-form") {
+      const lines = store.cart.map(({ id, quantity }) => ({ id, quantity }));
+      const fingerprint = JSON.stringify([user.id, lines]);
+
+      // Reutiliza la clave si la confirmación falla después de llegar al servidor.
+      if (purchase?.fingerprint !== fingerprint) purchase = { fingerprint, key: crypto.randomUUID() };
+      const { order } = await request("orders", "POST", { lines, key: purchase.key });
+      if (purchase?.fingerprint !== fingerprint) return;
+      purchase = null;
+      store.removePurchased(lines);
+      go(`#comprobante/${order.id}`);
+    } else {
+      const id = form.dataset.order;
+      const { order } = await request(`orders/${id}`, "PATCH", data);
+      orders = orders.map(entry => entry.id === id ? order : entry);
+
+      if (form.isConnected) {
+        render();
+        (main.querySelector(`[data-order="${id}"] button`) ?? main).focus();
+      }
+
+      announce("Estado del pedido actualizado.");
+    }
+  } catch (error) {
+    if (error.status === 401 && !form.dataset.auth) {
+      user = null;
+      orders = [];
+      openPage(true);
+    }
+    if (errorMessage?.isConnected) errorMessage.textContent = error.message;
+    else announce(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#skip").addEventListener("click", event => {
+  event.preventDefault();
+  main.focus();
+});
+
+try {
+  user = (await request("session")).user;
+} catch (error) {
+  announce(error.message);
+}
+
+window.addEventListener("hashchange", () => openPage(true));
+openPage();

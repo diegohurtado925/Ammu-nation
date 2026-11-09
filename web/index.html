@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ammu-Nation, sucursal Los Santos. Catálogo de armas reales y Valorant.">
+  <title>Ammu-Nation · Los Santos</title>
+  <link rel="stylesheet" href="/static/src/styles.css">
+  <link rel="stylesheet" href="/static/src/storefront.css">
+  <script type="module" src="/static/src/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" id="skip">Saltar al contenido</a>
+  <div class="bulletin mono">★ AMMU-NATION / LOS SANTOS, SAN ANDREAS ★</div>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="#inicio" aria-label="Ammu-Nation, inicio">
+        <span class="mark" aria-hidden="true">★</span>
+        <span>AMMU-NATION<small>LOS SANTOS / ARSENAL DIGITAL</small></span>
+      </a>
+      <nav class="primary-nav" aria-label="Navegación principal">
+        <a href="#inicio" data-nav="inicio">Inicio</a>
+        <a href="#armas" data-nav="armas">Armas</a>
+        <a href="#carrito" data-nav="carrito">Carrito <span id="count">0</span></a>
+        <a href="#cuenta" data-nav="cuenta" data-signed hidden>Mi cuenta</a>
+        <a href="#vendedor" data-nav="vendedor" data-role="seller" hidden>Panel vendedor</a>
+        <a href="#admin" data-nav="admin" data-role="admin" hidden>Panel admin</a>
+        <a href="#login" data-nav="login" data-guest>Login</a>
+        <a href="#registro" data-nav="registro" data-guest>Registro</a>
+      </nav>
+    </div>
+    <div class="status-bar"><div class="wrap"><span id="session-label" class="mono" role="status">Estado / Visitante</span><span class="mono">SUCURSAL 01</span></div></div>
+  </header>
+  <main id="main" class="wrap" tabindex="-1"></main>
+  <footer class="wrap foot">
+    <span class="mono">AMMU-NATION / LOS SANTOS</span>
+    <nav aria-label="Enlaces de pie"><a href="#nosotros">Nosotros</a><a href="#pedidos">Mis pedidos</a><a href="#ayuda">Ayuda</a></nav>
+  </footer>
+  <div id="status" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

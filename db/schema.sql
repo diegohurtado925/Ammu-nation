@@ -64,14 +64,14 @@ CREATE TABLE detalle_facturas (
 -- vendedor1 / Vendedor2026!
 -- comprador1 / Comprador2026!
 -- comprador2 / Comprador2026!
--- (Usamos hashes generados con Werkzeug pbkdf2:sha256)
+-- (Hashes scrypt generados con Werkzeug)
 -- ===================================================
 
 INSERT INTO usuarios (id, username, email, password_hash, rol) VALUES
-(1, 'admin', 'admin@ammunation.com', 'scrypt:32768:8:1$yLgAOUjS4tLpX2pD$09feacbc53a213e8b092244aaebfc25fae07503b44b827ce474f85e43c5ee9ad982b68239088523c9135083cf134c4e7c7a50fcbb58c5643a6da9b828bf7f7ae', 'administrador'),
-(2, 'vendedor1', 'vendedor1@ammunation.com', 'scrypt:32768:8:1$8mO0K5C6bHkS8e2T$e8d3505c6d3fa963fe82e854b73245f745771ca0a1f021e10ea8ee611a305fe8f07297e9373cf4c7cb244e8c187ffec18357aeb8d867c26a7e0d3cb3a2d2011b', 'vendedor'),
-(3, 'comprador1', 'comprador1@ammunation.com', 'scrypt:32768:8:1$8mO0K5C6bHkS8e2T$e8d3505c6d3fa963fe82e854b73245f745771ca0a1f021e10ea8ee611a305fe8f07297e9373cf4c7cb244e8c187ffec18357aeb8d867c26a7e0d3cb3a2d2011b', 'comprador'),
-(4, 'comprador2', 'comprador2@ammunation.com', 'scrypt:32768:8:1$8mO0K5C6bHkS8e2T$e8d3505c6d3fa963fe82e854b73245f745771ca0a1f021e10ea8ee611a305fe8f07297e9373cf4c7cb244e8c187ffec18357aeb8d867c26a7e0d3cb3a2d2011b', 'comprador');
+(1, 'admin', 'admin@ammunation.com', 'scrypt:32768:8:1$IiXZ5B3Ovlmhzs2s$f14824e0748628135800d3ab5d4febd090b977e444849e4e19e32f0f8aafa9431961f717f35b5092a0628bdf9c7b3854c75cc8ffa0964a0d63805b0f7950a963', 'administrador'),
+(2, 'vendedor1', 'vendedor1@ammunation.com', 'scrypt:32768:8:1$vzdKq1ITW1EarHQI$82938234cffe2d1cb2a5f94dbe69c5fee9c7b21a6b7da59e1774799ce69fe9b8a63e5cbcb90376aac556477c747bd724fc328e509d19fc2c349ce40e9437e11b', 'vendedor'),
+(3, 'comprador1', 'comprador1@ammunation.com', 'scrypt:32768:8:1$vyP1oQYrgTiyWzWH$fa251980557196675890f350f1018b8bcf86bea1d4d40ddbe133012d312209c0a891385614d92977c8b66a8f0060b27aca1e22a425bfc1661b3904e47289d132', 'comprador'),
+(4, 'comprador2', 'comprador2@ammunation.com', 'scrypt:32768:8:1$pfYMcclKGUaqLaZA$6431f77010920256eaa5131b2f9d8bcf3be153c1c43cd9a0320044dbb3bee1237f121eabd00da2be9d762368e097c76f0288e6ab5663af78b47a24b1a2573c8c', 'comprador');
 
 -- Productos iniciales del catálogo
 INSERT INTO productos (id, vendedor_id, nombre, descripcion, precio, stock, imagen) VALUES
