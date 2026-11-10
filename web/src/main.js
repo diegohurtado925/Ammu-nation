@@ -58,7 +58,7 @@ const pages = {
   armas: () => catalog(),
   pieza: id => {
     const item = items.find(product => product.id === id);
-    return item ? productDetail(item) : null;
+    return item ? productDetail(item, user?.role === "admin") : null;
   },
   carrito: () => cartPage(store.cart),
   checkout: () => checkout(store.cart, user),
@@ -145,6 +145,81 @@ async function openPage(focus = false) {
   }
 
   render(focus);
+
+  if (page === "admin" && user?.role === "admin") {
+    setupAdminWeaponForm();
+    renderAdminWeaponsList();
+  }
+}
+
+function renderAdminWeaponsList() {
+  const container = document.querySelector("#admin-weapons-list");
+  if (!container) return;
+
+  if (!items.length) {
+    container.innerHTML = "<p>No hay armas registradas en el catálogo.</p>";
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Imagen</th>
+            <th>Nombre</th>
+            <th>Colección</th>
+            <th>Tipo</th>
+            <th>Precio</th>
+            <th>Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map(item => `
+            <tr>
+              <td><img src="${item.image}" alt="" style="height:36px; max-width:65px; object-fit:contain;"></td>
+              <td><strong>${item.name}</strong></td>
+              <td><span class="mono" style="font-size:0.75rem; color:${item.collection === 'gta' ? '#a1d995' : '#ff5e78'};">${item.collection === 'gta' ? 'Arma Real' : 'Valorant'}</span></td>
+              <td>${item.type}</td>
+              <td><strong>$${item.price.toFixed(2)}</strong></td>
+              <td>
+                <button class="button danger-btn" type="button" data-delete-weapon="${item.id}" style="padding: 4px 10px; font-size: 0.78rem; background: #7a1b1b; color: #fff; border-color: #d95b53;">
+                  🗑 Eliminar
+                </button>
+              </td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function setupAdminWeaponForm() {
+  const select = document.querySelector("#weapon-image-select");
+  const preview = document.querySelector("#preview-img");
+  const label = document.querySelector("#preview-label");
+  if (!select) return;
+
+  try {
+    const data = await request("admin/armas-disponibles");
+    select.innerHTML = '<option value="">-- Elige una imagen del arsenal --</option>' +
+      data.images.map(img => `<option value="${img}">${img}</option>`).join("");
+    
+    select.addEventListener("change", () => {
+      const val = select.value;
+      if (val) {
+        preview.src = `/static/armas/${val}`;
+        preview.style.display = "block";
+        label.textContent = val;
+      } else {
+        preview.src = "/static/armas/placeholder.svg";
+        label.textContent = "Selecciona una imagen para previsualizar";
+      }
+    });
+  } catch (e) {
+    select.innerHTML = '<option value="">Error al cargar imágenes</option>';
+  }
 }
 
 function announce(message) {
@@ -163,6 +238,24 @@ function go(hash) {
 document.addEventListener("click", async event => {
   const button = event.target.closest("button");
   if (!button) return;
+
+  const deleteWeaponId = button.dataset.deleteWeapon;
+  if (deleteWeaponId) {
+    if (!confirm("¿Seguro que deseas eliminar esta arma del catálogo de Ammu-Nation?")) return;
+    button.disabled = true;
+    try {
+      await request(`admin/productos/${deleteWeaponId}`, "DELETE");
+      announce("Arma eliminada del catálogo.");
+      // Recargar catálogo actualizado
+      const catalogData = await request("catalog");
+      setCatalog(catalogData.items);
+      openPage(true);
+    } catch (err) {
+      announce(err.message);
+      button.disabled = false;
+    }
+    return;
+  }
 
   const { add, change, id, logout } = button.dataset;
 
@@ -206,7 +299,7 @@ document.addEventListener("click", async event => {
 
 main.addEventListener("submit", async event => {
   const form = event.target;
-  if (!form.matches("[data-auth], #checkout-form, [data-order]")) return;
+  if (!form.matches("[data-auth], #checkout-form, [data-order], #add-weapon-form")) return;
 
   event.preventDefault();
   const button = form.querySelector('button[type="submit"]');
@@ -219,7 +312,15 @@ main.addEventListener("submit", async event => {
   if (errorMessage) errorMessage.textContent = "";
 
   try {
-    if (form.dataset.auth) {
+    if (form.id === "add-weapon-form") {
+      const res = await request("admin/productos", "POST", data);
+      announce("¡Arma agregada al catálogo con éxito!");
+      form.reset();
+      // Recargar catálogo actualizado
+      const catalogData = await request("catalog");
+      setCatalog(catalogData.items);
+      go("#armas");
+    } else if (form.dataset.auth) {
       user = (await request(form.dataset.auth, "POST", data)).user;
       const destination = returnTo || "#cuenta";
       returnTo = "";

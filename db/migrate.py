@@ -51,6 +51,8 @@ def migrate():
 
             connection.begin()
             try:
+                # Reemplazar las armas antiguas de GTA para que el catálogo use las nuevas armas reales
+                cursor.execute("DELETE FROM productos WHERE clasificacion = 'gta' AND id NOT IN (SELECT producto_id FROM detalle_facturas)")
                 for item in seed:
                     cursor.execute(
                         """INSERT INTO productos
@@ -58,7 +60,8 @@ def migrate():
                             clasificacion, tipo, imagen)
                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                            ON DUPLICATE KEY UPDATE catalogo_codigo = productos.catalogo_codigo,
-                           descripcion = VALUES(descripcion), imagen = VALUES(imagen)""",
+                           nombre = VALUES(nombre), descripcion = VALUES(descripcion),
+                           precio = VALUES(precio), tipo = VALUES(tipo), imagen = VALUES(imagen)""",
                         (seller["id"], item["codigo"], item["nombre"], item["descripcion"],
                          item["precio"], item["clasificacion"], item["tipo"], item["imagen"]),
                     )
