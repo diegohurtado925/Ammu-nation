@@ -11,7 +11,9 @@ export function accessPage(register) {
   return head("Cuentas / Ammu-Nation", title, description) +
     `<form class="box account-form" data-auth="${register ? "register" : "login"}">
       ${register ? '<label>Nombre<input name="name" autocomplete="name" minlength="2" maxlength="50" required></label>' : ""}
-      <label>Correo electrónico<input type="email" name="email" autocomplete="email" maxlength="100" required></label>
+      ${register
+        ? '<label>Correo electrónico<input type="email" name="email" autocomplete="email" maxlength="100" required></label>'
+        : '<label>Nombre de usuario<input name="username" autocomplete="username" maxlength="50" required></label>'}
       <label>Contraseña<input type="password" name="password" autocomplete="${register ? "new-password" : "current-password"}" ${register ? 'minlength="8"' : ""} maxlength="128" required></label>
       <p class="form-error" role="alert"></p>
       <button class="button primary" type="submit">${title} →</button>
@@ -46,5 +48,4 @@ export function accessDenied() {
   return head("Cuenta / Permisos", "Acceso restringido", "Tu cuenta no tiene permisos para acceder a esta sección.") +
     '<a class="button" href="#cuenta">Ir a mi cuenta</a>';
 }
-
 

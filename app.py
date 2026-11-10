@@ -155,16 +155,16 @@ def register():
 @app.post("/api/login")
 def login():
     data = request.get_json()
-    email = data.get("email")
+    username = data.get("username")
     password = data.get("password")
-    if not isinstance(email, str) or not isinstance(password, str) or len(email) > 100 or len(password) > 128:
-        return fail("Correo o contraseña incorrectos.", 401)
+    if not isinstance(username, str) or not isinstance(password, str) or len(username) > 50 or len(password) > 128:
+        return fail("Usuario o contraseña incorrectos.", 401)
     user = query(
-        "SELECT id, username, email, rol, password_hash FROM usuarios WHERE email = %s",
-        (email.strip().lower(),), one=True,
+        "SELECT id, username, email, rol, password_hash FROM usuarios WHERE username = %s",
+        (username.strip(),), one=True,
     )
     if not user or not check_password_hash(user["password_hash"], password):
-        return fail("Correo o contraseña incorrectos.", 401)
+        return fail("Usuario o contraseña incorrectos.", 401)
     return sign_in(user)
 
 

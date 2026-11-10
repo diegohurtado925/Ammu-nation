@@ -34,6 +34,30 @@ class ApiTest(unittest.TestCase):
                 orders.assert_called_once_with("f.comprador_id = %s", (42,))
             self.assertEqual(self.client.patch("/api/orders/AN-1", json={"status": "Cancelado"}).status_code, 403)
 
+    def test_login_uses_username(self):
+        user = {
+            "id": 1, "username": "comprador1", "email": "buyer@example.com",
+            "rol": "comprador", "password_hash": "hash",
+        }
+        with patch("app.query", return_value=user) as query:
+            with patch("app.check_password_hash", return_value=True):
+                response = self.client.post(
+                    "/api/login", json={"username": " comprador1 ", "password": "password"}
+                )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["user"]["name"], "comprador1")
+        self.assertIn("WHERE username = %s", query.call_args.args[0])
+        self.assertEqual(query.call_args.args[1], ("comprador1",))
+
+    def test_login_rejects_email_field(self):
+        with patch("app.query") as query:
+            response = self.client.post(
+                "/api/login", json={"email": "buyer@example.com", "password": "password"}
+            )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json["error"], "Usuario o contraseña incorrectos.")
+        query.assert_not_called()
+
     def test_checkout_uses_decimal_prices_from_mysql_and_commits_both_rows(self):
         db = MagicMock()
         cursor = db.cursor.return_value.__enter__.return_value
