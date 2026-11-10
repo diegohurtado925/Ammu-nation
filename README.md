@@ -67,7 +67,7 @@ Las pruebas de API sustituyen la conexión de MySQL para verificar el contrato, 
 ## Datos y comportamiento
 
 - `productos` suministra nombre, descripción, precio, clasificación, tipo e imagen. Las filas con un código de catálogo y clasificación de armas reales o Valorant son las que aparecen en la tienda.
-- `usuarios` almacena las cuentas y roles. El inicio de sesión comprueba el hash guardado con Werkzeug.
+- `usuarios` almacena las cuentas y roles. El inicio de sesión usa el nombre de usuario y comprueba el hash guardado con Werkzeug; el correo se solicita al crear una cuenta.
 - `facturas` y `detalle_facturas` guardan el pedido simulado en una transacción, con los precios de MySQL al confirmar. Los reintentos del comprador con la misma clave devuelven la factura original.
 - Los productos y facturas de muestra del esquema anterior siguen en la base. El historial web lista las facturas generadas por el checkout digital. Cada comprador ve solo las suyas.
 - Los pedidos representan una simulación. No hay cobros, envíos ni cambios de stock por el checkout.
