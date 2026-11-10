@@ -17,7 +17,7 @@ def main():
     with get_db_connection() as connection, connection.cursor() as cursor:
         cursor.execute(
             "UPDATE usuarios SET password_hash = %s WHERE username = %s",
-            (generate_password_hash(password), args.username),
+            (generate_password_hash(password, method="pbkdf2:sha256"), args.username),
         )
         if cursor.rowcount != 1:
             parser.error("No se encontró el usuario.")

@@ -48,6 +48,12 @@ def database_error(error):
     return fail("No se pudo consultar MySQL. Revisa la conexión y la migración.", 503)
 
 
+@app.errorhandler(Exception)
+def unhandled_error(error):
+    app.logger.exception("Error no controlado: %s", error)
+    return fail(f"Error interno del servidor: {error}", 500)
+
+
 @app.errorhandler(413)
 def payload_too_large(_error):
     return fail("La solicitud es demasiado grande.", 413)
@@ -142,7 +148,7 @@ def register():
             cursor.execute(
                 """INSERT INTO usuarios (username, email, password_hash, rol)
                    VALUES (%s, %s, %s, 'comprador')""",
-                (name, email, generate_password_hash(password)),
+                (name, email, generate_password_hash(password, method="pbkdf2:sha256")),
             )
             user_id = cursor.lastrowid
     except pymysql.IntegrityError as error:
@@ -326,3 +332,107 @@ def change_status(number):
         connection.rollback()
         raise
     return jsonify(order=order_views("f.numero_factura = %s", (number,))[0])
+
+
+@app.get("/api/admin/armas-disponibles")
+def available_weapon_images():
+    user = current_user()
+    if not user or user["role"] != "admin":
+        return fail("Solo el administrador puede consultar las imágenes disponibles.", 403)
+    import os
+    armas_dir = os.path.join(app.root_path, "web", "armas")
+    files = [
+        f for f in sorted(os.listdir(armas_dir))
+        if f.endswith((".png", ".jpg", ".jpeg", ".svg", ".webp")) and not f.startswith(".")
+    ]
+    return jsonify(images=files)
+
+
+@app.post("/api/admin/productos")
+def create_product():
+    user = current_user()
+    if not user or user["role"] != "admin":
+        return fail("Solo el administrador puede agregar armas al catálogo.", 403)
+
+    data = request.get_json()
+    nombre = data.get("nombre")
+    descripcion = data.get("descripcion", "")
+    precio = data.get("precio")
+    imagen = data.get("imagen")
+    tipo = data.get("tipo", "Armas cortas")
+    clasificacion = data.get("clasificacion", "gta")
+    if clasificacion not in {"gta", "valorant"}:
+        return fail("La procedencia seleccionada no es válida.", 400)
+
+    if not isinstance(nombre, str) or not 2 <= len(nombre.strip()) <= 100:
+        return fail("El nombre debe tener entre 2 y 100 caracteres.", 400)
+    if not isinstance(imagen, str) or not safe_image.fullmatch(imagen):
+        return fail("Selecciona una imagen válida.", 400)
+    try:
+        precio_val = Decimal(str(precio)).quantize(Decimal("0.01"))
+        if precio_val <= 0:
+            return fail("El precio debe ser mayor a 0.", 400)
+    except Exception:
+        return fail("El precio ingresado no es válido.", 400)
+
+    # Generar un código único para el catálogo a partir del nombre
+    base_code = re.sub(r"[^a-z0-9]+", "-", nombre.strip().lower()).strip("-")[:50]
+    codigo = f"{base_code}-{uuid4().hex[:6]}"
+
+    with db().cursor() as cursor:
+        cursor.execute(
+            """INSERT INTO productos (vendedor_id, catalogo_codigo, nombre, descripcion, precio, stock, imagen, clasificacion, tipo)
+               VALUES (%s, %s, %s, %s, %s, 10, %s, %s, %s)""",
+            (user["id"], codigo, nombre.strip(), descripcion.strip(), precio_val, imagen, clasificacion, tipo)
+        )
+        product_id = cursor.lastrowid
+
+    return jsonify(
+        success=True,
+        product={
+            "id": codigo,
+            "name": nombre.strip(),
+            "description": descripcion.strip(),
+            "price": float(precio_val),
+            "collection": clasificacion,
+            "type": tipo,
+            "image": f"/static/armas/{imagen}"
+        }
+    ), 201
+
+
+@app.delete("/api/admin/productos/<codigo>")
+def delete_product(codigo):
+    user = current_user()
+    if not user or user["role"] != "admin":
+        return fail("Solo el administrador puede eliminar armas del catálogo.", 403)
+
+    connection = db()
+    connection.begin()
+    try:
+        # Verificar si el producto existe
+        prod = query("SELECT id, nombre FROM productos WHERE catalogo_codigo = %s", (codigo,), one=True)
+        if not prod:
+            connection.rollback()
+            return fail("El arma no existe en el catálogo.", 404)
+
+        # Si el producto está en facturas previas, eliminamos el código de catálogo para ocultarlo
+        # o borramos si no tiene órdenes vinculadas
+        orders_count = query("SELECT COUNT(*) AS c FROM detalle_facturas WHERE producto_id = %s", (prod["id"],), one=True)
+        with connection.cursor() as cursor:
+            if orders_count and orders_count["c"] > 0:
+                # Desactivar del catálogo para mantener integridad referencial de facturas
+                cursor.execute(
+                    "UPDATE productos SET catalogo_codigo = NULL, clasificacion = NULL WHERE id = %s",
+                    (prod["id"],)
+                )
+            else:
+                cursor.execute("DELETE FROM productos WHERE id = %s", (prod["id"],))
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+    return jsonify(success=True, message=f"Arma '{prod['nombre']}' eliminada del catálogo.")
+
+

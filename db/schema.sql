@@ -64,14 +64,14 @@ CREATE TABLE detalle_facturas (
 -- vendedor1 / Vendedor2026!
 -- comprador1 / Comprador2026!
 -- comprador2 / Comprador2026!
--- (Hashes scrypt generados con Werkzeug)
+-- (Hashes pbkdf2:sha256 generados con Werkzeug)
 -- ===================================================
 
 INSERT INTO usuarios (id, username, email, password_hash, rol) VALUES
-(1, 'admin', 'admin@ammunation.com', 'scrypt:32768:8:1$IiXZ5B3Ovlmhzs2s$f14824e0748628135800d3ab5d4febd090b977e444849e4e19e32f0f8aafa9431961f717f35b5092a0628bdf9c7b3854c75cc8ffa0964a0d63805b0f7950a963', 'administrador'),
-(2, 'vendedor1', 'vendedor1@ammunation.com', 'scrypt:32768:8:1$vzdKq1ITW1EarHQI$82938234cffe2d1cb2a5f94dbe69c5fee9c7b21a6b7da59e1774799ce69fe9b8a63e5cbcb90376aac556477c747bd724fc328e509d19fc2c349ce40e9437e11b', 'vendedor'),
-(3, 'comprador1', 'comprador1@ammunation.com', 'scrypt:32768:8:1$vyP1oQYrgTiyWzWH$fa251980557196675890f350f1018b8bcf86bea1d4d40ddbe133012d312209c0a891385614d92977c8b66a8f0060b27aca1e22a425bfc1661b3904e47289d132', 'comprador'),
-(4, 'comprador2', 'comprador2@ammunation.com', 'scrypt:32768:8:1$pfYMcclKGUaqLaZA$6431f77010920256eaa5131b2f9d8bcf3be153c1c43cd9a0320044dbb3bee1237f121eabd00da2be9d762368e097c76f0288e6ab5663af78b47a24b1a2573c8c', 'comprador');
+(1, 'admin', 'admin@ammunation.com', 'pbkdf2:sha256:1000000$NxmhHVXA8eh2Qnw9$790f91d1dc8e4c3ae203d6c963dbb9a90027068749b0d5f4bbb2ec16a7f67c63', 'administrador'),
+(2, 'vendedor1', 'vendedor1@ammunation.com', 'pbkdf2:sha256:1000000$EcY02NPUTXToZVds$464b1520de63c0548126c9accd068a09e3c80002650146dfd9e657991d059cfe', 'vendedor'),
+(3, 'comprador1', 'comprador1@ammunation.com', 'pbkdf2:sha256:1000000$rdqjQW9XEBmHjfa5$78c3aac4487b6b2525bfae72bb4296132568d32d53d53ecd31d246c671fc4257', 'comprador'),
+(4, 'comprador2', 'comprador2@ammunation.com', 'pbkdf2:sha256:1000000$Xbx5Mkbmd1qlqTip$5cb690fcf7da7cc156c21306fee82008cdae2734741a9d21ab2ca18064a3a19b', 'comprador');
 
 -- Productos iniciales del catálogo
 INSERT INTO productos (id, vendedor_id, nombre, descripcion, precio, stock, imagen) VALUES
