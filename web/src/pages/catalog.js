@@ -5,10 +5,14 @@ import { formatPrice } from "../state/shop.js";
 const selection = { type: "", collection: "", query: "" };
 
 function productCard(item) {
-  return `<article class="card product-card">
+  const isReal = item.collection === "gta";
+  const badgeClass = isReal ? "badge-real" : "badge-valorant";
+  const badgeLabel = isReal ? "★ ARMA REAL" : "◆ VALORANT";
+
+  return `<article class="card product-card ${isReal ? "card-real" : "card-valorant"}">
     <div class="card-rail mono">
       <span>${escapeText(item.type)}</span>
-      <span>${collections[item.collection].name}</span>
+      <span class="collection-tag ${badgeClass}">${badgeLabel}</span>
     </div>
     ${art(item)}
     <div class="card-body">
@@ -92,18 +96,29 @@ export function mountCatalog(root, collection) {
   refresh();
 }
 
-export function productDetail(item) {
+export function productDetail(item, isAdmin = false) {
+  const isReal = item.collection === "gta";
+  const badgeLabel = isReal ? "★ ARMA REAL (ARSENAL AMMU-NATION)" : "◆ COLECCIÓN DIGITAL VALORANT";
+  const badgeColor = isReal ? "#a1d995" : "#4ee1a0";
+
   return `<a class="text-link" href="#armas">← Volver a Armas</a>
     <section class="section split">${art(item, true)}
       <div class="box detail">
-        <span class="eyebrow">${collections[item.collection].name} / ${escapeText(item.type)}</span>
+        <span class="eyebrow" style="color: ${badgeColor}; font-weight: bold;">${badgeLabel} · ${escapeText(item.type)}</span>
         <h1>${escapeText(item.name)}</h1>
         <p>${escapeText(item.description)}</p>
         <p class="price">${formatPrice(item.price)}</p>
-        <p class="mono">ARTÍCULO DE VIDEOJUEGO</p>
+        <p class="mono" style="color: ${isReal ? '#f5b942' : '#00e5ff'}; letter-spacing: 0.1em;">
+          ${isReal ? "★ EQUIPAMIENTO REAL MILITAR Y DEFENSA" : "◆ EDICIÓN DIGITAL DE VIDEOJUEGO"}
+        </p>
         <div class="actions">
           <button class="button primary" type="button" data-add="${item.id}">Añadir al carrito</button>
           <a class="button" href="#carrito">Ver carrito</a>
+          ${
+            isAdmin
+              ? `<button class="button danger-btn" type="button" data-delete-weapon="${item.id}" style="background: #7a1b1b; color: #fff; border-color: #d95b53; margin-left: auto;">🗑 Eliminar arma</button>`
+              : ""
+          }
         </div>
       </div>
     </section>`;

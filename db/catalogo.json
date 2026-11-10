@@ -1,57 +1,129 @@
 [
   {
-    "codigo": "gta-combat-pistol",
-    "nombre": "Pistola de combate",
-    "descripcion": "Pistola semiautomática real de diseño compacto.",
-    "precio": "160.00",
-    "clasificacion": "gta",
-    "tipo": "Armas cortas",
-    "imagen": "gta-combat-pistol.svg"
-  },
-  {
-    "codigo": "gta-micro-smg",
-    "nombre": "Micro SMG",
-    "descripcion": "Subfusil real compacto, diseñado para distancias cortas.",
-    "precio": "230.00",
-    "clasificacion": "gta",
-    "tipo": "Subfusiles",
-    "imagen": "gta-micro-smg.svg"
-  },
-  {
-    "codigo": "gta-special-carbine",
-    "nombre": "Carabina especial",
-    "descripcion": "Carabina real de diseño ligero y versátil.",
-    "precio": "360.00",
-    "clasificacion": "gta",
-    "tipo": "Rifles",
-    "imagen": "gta-special-carbine.svg"
-  },
-  {
-    "codigo": "gta-pump-shotgun",
-    "nombre": "Escopeta de corredera",
-    "descripcion": "Escopeta real de corredera para uso deportivo y táctico.",
-    "precio": "290.00",
-    "clasificacion": "gta",
-    "tipo": "Escopetas",
-    "imagen": "gta-pump-shotgun.svg"
-  },
-  {
-    "codigo": "gta-marksman-rifle",
-    "nombre": "Rifle de tirador",
-    "descripcion": "Rifle real de precisión para distancias largas.",
+    "codigo": "beretta-92fs",
+    "nombre": "Beretta 92FS 9mm",
+    "descripcion": "Pistola semiautomática de servicio estándar, precisión probada y gran maniobrabilidad.",
     "precio": "420.00",
     "clasificacion": "gta",
-    "tipo": "Francotiradores",
-    "imagen": "gta-marksman-rifle.svg"
+    "tipo": "Armas cortas",
+    "imagen": "pistola-beretta-92fs.png"
   },
   {
-    "codigo": "gta-heavy-pistol",
-    "nombre": "Pistola pesada",
-    "descripcion": "Pistola real de gran calibre y diseño robusto.",
-    "precio": "190.00",
+    "codigo": "glock-18",
+    "nombre": "Glock 18 Automática",
+    "descripcion": "Pistola táctica con selector de ráfaga completa y cargador de alta capacidad.",
+    "precio": "550.00",
     "clasificacion": "gta",
     "tipo": "Armas cortas",
-    "imagen": "gta-heavy-pistol.svg"
+    "imagen": "pistola-glock-18.png"
+  },
+  {
+    "codigo": "fn-fnx-45-tactical",
+    "nombre": "FN FNX-45 Tactical",
+    "descripcion": "Pistola de combate calibre .45 ACP en acabado Tan con riel y montaje para mira óptica.",
+    "precio": "680.00",
+    "clasificacion": "gta",
+    "tipo": "Armas cortas",
+    "imagen": "pistola-fn-fnx-45-tactical-tan.png"
+  },
+  {
+    "codigo": "walther-p99",
+    "nombre": "Walther P99 Táctica",
+    "descripcion": "Pistola alemana ergonómica de polímero en verde militar con gatillo de doble acción.",
+    "precio": "490.00",
+    "clasificacion": "gta",
+    "tipo": "Armas cortas",
+    "imagen": "pistola-walther-p99-9mm.png"
+  },
+  {
+    "codigo": "sw-357-magnum",
+    "nombre": "Smith & Wesson .357 Magnum",
+    "descripcion": "Revólver clásico de acero inoxidable con cachas de madera pulida y máxima potencia.",
+    "precio": "720.00",
+    "clasificacion": "gta",
+    "tipo": "Armas cortas",
+    "imagen": "revolver-smith-wesson-357.png"
+  },
+  {
+    "codigo": "ak-47-kalashnikov",
+    "nombre": "AK-47 Kalashnikov",
+    "descripcion": "Fusil de asalto legendario de 7.62x39mm con acabados de madera, máxima confiabilidad.",
+    "precio": "890.00",
+    "clasificacion": "gta",
+    "tipo": "Rifles",
+    "imagen": "rifle-ak-47-kalashnikov.png"
+  },
+  {
+    "codigo": "m4a1-carbine",
+    "nombre": "Carabina M4A1",
+    "descripcion": "Carabina ligera de asalto 5.56mm con culata retráctil y riel para accesorios tácticos.",
+    "precio": "950.00",
+    "clasificacion": "gta",
+    "tipo": "Rifles",
+    "imagen": "rifle-m4a1-carabina.png"
+  },
+  {
+    "codigo": "fn-scar-l",
+    "nombre": "FN SCAR-L",
+    "descripcion": "Rifle de combate modular moderno de alta cadencia y excelente control de retroceso.",
+    "precio": "1150.00",
+    "clasificacion": "gta",
+    "tipo": "Rifles",
+    "imagen": "rifle-fn-scar-l.png"
+  },
+  {
+    "codigo": "hk-g36c",
+    "nombre": "Heckler & Koch G36C",
+    "descripcion": "Fusil compacto alemán de polímero reforzado ideal para combate en espacios reducidos.",
+    "precio": "980.00",
+    "clasificacion": "gta",
+    "tipo": "Rifles",
+    "imagen": "rifle-heckler-koch-g36c.png"
+  },
+  {
+    "codigo": "awp-l96a1",
+    "nombre": "Rifle de Precisión AWP L96A1",
+    "descripcion": "Fusil de francotirador de cerrojo de calibre pesado con mira telescópica y bípode.",
+    "precio": "1450.00",
+    "clasificacion": "gta",
+    "tipo": "Francotiradores",
+    "imagen": "rifle-precision-awp-l96a1.png"
+  },
+  {
+    "codigo": "m249-saw",
+    "nombre": "Ametralladora Ligera M249 SAW",
+    "descripcion": "Ametralladora ligera de pelotón alimentada por cinta para fuego de supresión continuo.",
+    "precio": "1800.00",
+    "clasificacion": "gta",
+    "tipo": "Ametralladoras",
+    "imagen": "ametralladora-m249-saw.png"
+  },
+  {
+    "codigo": "escopeta-superpuesta",
+    "nombre": "Escopeta Superpuesta Calibre 12",
+    "descripcion": "Escopeta clásica de doble cañón superpuesto con culata de nogal grabada artesanalmente.",
+    "precio": "650.00",
+    "clasificacion": "gta",
+    "tipo": "Escopetas",
+    "imagen": "escopeta-superpuesta-caza.png"
+  },
+  {
+    "codigo": "rpg-7",
+    "nombre": "Lanzacohetes RPG-7",
+    "descripcion": "Lanzagranadas propulsado por cohete portátil antitanque para demolición pesada.",
+    "precio": "2200.00",
+    "clasificacion": "gta",
+    "tipo": "Pesadas",
+    "imagen": "lanzacohetes-rpg-7.png"
+  },
+  {
+    "codigo": "granada-m67",
+    "nombre": "Granada M67 de Fragmentación",
+    "descripcion": "Granada de mano esférica de detonación por retardo con radio letal efectivo de 5m.",
+    "precio": "150.00",
+    "clasificacion": "gta",
+    "tipo": "Explosivos",
+    "imagen": "granada-m67-usa.png"
   },
   {
     "codigo": "vandal",
