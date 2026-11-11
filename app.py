@@ -1,0 +1,450 @@
+import re
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pymysql
+from flask import Flask, g, jsonify, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from config import Config
+from db.connection import get_db_connection
+
+
+app = Flask(__name__, static_folder="web", static_url_path="/static")
+app.config.from_object(Config)
+roles = {"comprador": "customer", "vendedor": "seller", "administrador": "admin"}
+statuses = {"Confirmado", "Completado", "Cancelado"}
+catalog_filter = "clasificacion IN ('gta', 'valorant') AND catalogo_codigo IS NOT NULL"
+safe_code = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+safe_image = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:svg|png|webp|jpe?g)", re.I)
+
+
+def db():
+    if "db" not in g:
+        g.db = get_db_connection()
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_error):
+    connection = g.pop("db", None)
+    if connection:
+        connection.close()
+
+
+def query(sql, args=(), *, one=False):
+    with db().cursor() as cursor:
+        cursor.execute(sql, args)
+        return cursor.fetchone() if one else cursor.fetchall()
+
+
+def fail(message, status):
+    return jsonify(error=message), status
+
+
+@app.errorhandler(pymysql.MySQLError)
+def database_error(error):
+    app.logger.error("MySQL: %s", error.args[0] if error.args else type(error).__name__)
+    return fail("No se pudo consultar MySQL. Revisa la conexión y la migración.", 503)
+
+
+@app.errorhandler(Exception)
+def unhandled_error(error):
+    app.logger.exception("Error no controlado: %s", error)
+    return fail(f"Error interno del servidor: {error}", 500)
+
+
+@app.errorhandler(413)
+def payload_too_large(_error):
+    return fail("La solicitud es demasiado grande.", 413)
+
+
+@app.before_request
+def validate_origin():
+    if request.path.startswith("/api/") and request.method in {"POST", "PATCH"}:
+        if not app.secret_key:
+            return fail("Configura SECRET_KEY antes de iniciar sesión o registrar pedidos.", 503)
+        origin = request.headers.get("Origin")
+        if not request.is_json or (origin and origin != request.host_url.rstrip("/")):
+            return fail("Origen o formato no permitido.", 403)
+        if not isinstance(request.get_json(silent=True), dict):
+            return fail("Datos inválidos.", 400)
+
+
+@app.after_request
+def prevent_api_cache(response):
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/")
+def home():
+    return app.send_static_file("index.html")
+
+
+@app.get("/api/catalog")
+def catalog():
+    rows = query(
+        f"""SELECT catalogo_codigo, nombre, descripcion, precio, clasificacion, tipo, imagen
+            FROM productos WHERE {catalog_filter} ORDER BY clasificacion, id"""
+    )
+    items = [
+        {
+            "id": row["catalogo_codigo"],
+            "name": row["nombre"],
+            "description": row["descripcion"] or "",
+            "price": float(row["precio"]),
+            "collection": row["clasificacion"],
+            "type": row["tipo"] or "Sin clasificar",
+            "image": f"/static/armas/{row['imagen']}" if safe_image.fullmatch(row["imagen"] or "")
+            else "/static/armas/placeholder.svg",
+        }
+        for row in rows if safe_code.fullmatch(row["catalogo_codigo"])
+    ]
+    return jsonify(items=items)
+
+
+def user_view(row):
+    return {
+        "id": row["id"], "name": row["username"], "email": row["email"], "role": roles[row["rol"]]
+    }
+
+
+def current_user():
+    user_id = session.get("user_id")
+    if user_id is None:
+        return None
+    row = query("SELECT id, username, email, rol FROM usuarios WHERE id = %s", (user_id,), one=True)
+    return user_view(row) if row else None
+
+
+@app.get("/api/session")
+def session_status():
+    return jsonify(user=current_user())
+
+
+def sign_in(user, status=200):
+    session.clear()
+    session.permanent = True
+    session["user_id"] = user["id"]
+    return jsonify(user=user_view(user)), status
+
+
+@app.post("/api/register")
+def register():
+    data = request.get_json()
+    name = data.get("name")
+    email = data.get("email")
+    password = data.get("password")
+    if not all(isinstance(value, str) for value in (name, email, password)):
+        return fail("Completa el nombre, el correo y la contraseña.", 400)
+    name, email = name.strip(), email.strip().lower()
+    if (not 2 <= len(name) <= 50 or len(email) > 100 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
+            or not 8 <= len(password) <= 128):
+        return fail("Revisa el nombre, el correo y la contraseña de 8 a 128 caracteres.", 400)
+    try:
+        with db().cursor() as cursor:
+            cursor.execute(
+                """INSERT INTO usuarios (username, email, password_hash, rol)
+                   VALUES (%s, %s, %s, 'comprador')""",
+                (name, email, generate_password_hash(password, method="pbkdf2:sha256")),
+            )
+            user_id = cursor.lastrowid
+    except pymysql.IntegrityError as error:
+        if error.args[0] != 1062:
+            raise
+        return fail("El nombre de usuario o el correo ya están registrados.", 409)
+    return sign_in({"id": user_id, "username": name, "email": email, "rol": "comprador"}, 201)
+
+
+@app.post("/api/login")
+def login():
+    data = request.get_json()
+    username = data.get("username")
+    password = data.get("password")
+    if not isinstance(username, str) or not isinstance(password, str) or len(username) > 50 or len(password) > 128:
+        return fail("Usuario o contraseña incorrectos.", 401)
+    user = query(
+        "SELECT id, username, email, rol, password_hash FROM usuarios WHERE username = %s",
+        (username.strip(),), one=True,
+    )
+    if not user or not check_password_hash(user["password_hash"], password):
+        return fail("Usuario o contraseña incorrectos.", 401)
+    return sign_in(user)
+
+
+@app.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify(user=None)
+
+
+def order_views(where, args):
+    # Las facturas anteriores al catálogo se conservan. Esta vista usa las creadas por el checkout digital.
+    rows = query(
+        f"""SELECT f.numero_factura, f.estado,
+                   UNIX_TIMESTAMP(f.fecha_emision) * 1000 AS fecha_ms,
+                   p.catalogo_codigo, p.nombre, d.precio_unitario, d.cantidad
+            FROM facturas f
+            JOIN detalle_facturas d ON d.factura_id = f.id
+            JOIN productos p ON p.id = d.producto_id
+            WHERE f.clave_checkout IS NOT NULL AND ({where})
+            ORDER BY f.id DESC, d.id""",
+        args,
+    )
+    orders = {}
+    for row in rows:
+        order = orders.setdefault(row["numero_factura"], {
+            "id": row["numero_factura"], "date": int(row["fecha_ms"]), "status": row["estado"],
+            "currency": "USD", "lines": [],
+        })
+        order["lines"].append({
+            "id": row["catalogo_codigo"], "name": row["nombre"],
+            "price": float(row["precio_unitario"]), "quantity": row["cantidad"],
+        })
+    return list(orders.values())
+
+
+@app.get("/api/orders")
+def list_orders():
+    user = current_user()
+    if not user:
+        return fail("Inicia sesión para continuar.", 401)
+    if user["role"] == "customer":
+        return jsonify(orders=order_views("f.comprador_id = %s", (user["id"],)))
+    return jsonify(orders=order_views("1 = 1", ()))
+
+
+def requested_lines(lines):
+    if not isinstance(lines, list) or not 1 <= len(lines) <= 50:
+        return None
+    quantities = {}
+    for line in lines:
+        if not isinstance(line, dict):
+            return None
+        code, quantity = line.get("id"), line.get("quantity")
+        if (not isinstance(code, str) or not safe_code.fullmatch(code) or code in quantities
+                or type(quantity) is not int or not 1 <= quantity <= 9):
+            return None
+        quantities[code] = quantity
+    return quantities
+
+
+@app.post("/api/orders")
+def create_order():
+    user = current_user()
+    if not user:
+        return fail("Inicia sesión para continuar.", 401)
+    if user["role"] != "customer":
+        return fail("Usa una cuenta de cliente para confirmar el pedido.", 403)
+
+    data = request.get_json()
+    try:
+        key = str(UUID(data.get("key", "")))
+    except (ValueError, TypeError, AttributeError):
+        return fail("Falta una clave de confirmación válida.", 400)
+    quantities = requested_lines(data.get("lines"))
+    if quantities is None:
+        return fail("Selecciona artículos y cantidades válidos.", 400)
+
+    connection = db()
+    connection.begin()
+    try:
+        # Serializa los reintentos del mismo comprador y guarda cabecera y líneas juntas.
+        query("SELECT id FROM usuarios WHERE id = %s FOR UPDATE", (user["id"],), one=True)
+        previous = query(
+            "SELECT numero_factura FROM facturas WHERE comprador_id = %s AND clave_checkout = %s FOR UPDATE",
+            (user["id"], key), one=True,
+        )
+        if previous:
+            number, status = previous["numero_factura"], 200
+        else:
+            placeholders = ", ".join(["%s"] * len(quantities))
+            products = query(
+                f"""SELECT id, catalogo_codigo, precio FROM productos WHERE {catalog_filter}
+                    AND catalogo_codigo IN ({placeholders}) FOR SHARE""",
+                tuple(quantities),
+            )
+            if len(products) != len(quantities) or any(product["precio"] < 0 for product in products):
+                connection.rollback()
+                return fail("Selecciona artículos disponibles de armas reales o Valorant.", 400)
+            total = sum(
+                (product["precio"] * quantities[product["catalogo_codigo"]] for product in products),
+                Decimal("0.00"),
+            )
+            if total > Decimal("99999999.99"):
+                connection.rollback()
+                return fail("El total supera el límite admitido.", 400)
+            number, status = f"AN-{uuid4().hex[:16].upper()}", 201
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """INSERT INTO facturas
+                       (comprador_id, numero_factura, total, direccion_envio, clave_checkout)
+                       VALUES (%s, %s, %s, %s, %s)""",
+                    (user["id"], number, total, "Entrega digital simulada", key),
+                )
+                invoice_id = cursor.lastrowid
+                cursor.executemany(
+                    """INSERT INTO detalle_facturas
+                       (factura_id, producto_id, cantidad, precio_unitario, subtotal)
+                       VALUES (%s, %s, %s, %s, %s)""",
+                    [(invoice_id, product["id"], quantities[product["catalogo_codigo"]],
+                      product["precio"], product["precio"] * quantities[product["catalogo_codigo"]])
+                     for product in products],
+                )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+    return jsonify(order=order_views("f.numero_factura = %s", (number,))[0]), status
+
+
+@app.patch("/api/orders/<number>")
+def change_status(number):
+    user = current_user()
+    if not user:
+        return fail("Inicia sesión para continuar.", 401)
+    if user["role"] not in {"admin", "seller"}:
+        return fail("Tu rol no puede gestionar pedidos.", 403)
+    status = request.get_json().get("status")
+    if not isinstance(status, str) or status not in statuses or (user["role"] == "seller" and status != "Completado"):
+        return fail("Tu rol no puede aplicar ese estado.", 403)
+
+    connection = db()
+    connection.begin()
+    try:
+        row = query(
+            "SELECT estado FROM facturas WHERE numero_factura = %s AND clave_checkout IS NOT NULL FOR UPDATE",
+            (number,), one=True,
+        )
+        if not row:
+            connection.rollback()
+            return fail("Pedido no encontrado.", 404)
+        if user["role"] == "seller" and row["estado"] != "Confirmado":
+            connection.rollback()
+            return fail("Solo se pueden completar pedidos confirmados.", 409)
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE facturas SET estado = %s WHERE numero_factura = %s", (status, number))
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    return jsonify(order=order_views("f.numero_factura = %s", (number,))[0])
+
+
+@app.get("/api/admin/armas-disponibles")
+def available_weapon_images():
+    user = current_user()
+    if not user or user["role"] != "admin":
+        return fail("Solo el administrador puede consultar las imágenes disponibles.", 403)
+    import os
+    armas_dir = os.path.join(app.root_path, "web", "armas")
+    files = [
+        f for f in sorted(os.listdir(armas_dir))
+        if f.endswith((".png", ".jpg", ".jpeg", ".svg", ".webp")) and not f.startswith(".")
+    ]
+    return jsonify(images=files)
+
+
+@app.post("/api/admin/productos")
+def create_product():
+    user = current_user()
+    if not user or user["role"] != "admin":
+        return fail("Solo el administrador puede agregar armas al catálogo.", 403)
+
+    data = request.get_json()
+    nombre = data.get("nombre")
+    descripcion = data.get("descripcion", "")
+    precio = data.get("precio")
+    imagen = data.get("imagen")
+    tipo = data.get("tipo", "Armas cortas")
+    clasificacion = data.get("clasificacion", "gta")
+    if clasificacion not in {"gta", "valorant"}:
+        return fail("La procedencia seleccionada no es válida.", 400)
+
+    if not isinstance(nombre, str) or not 2 <= len(nombre.strip()) <= 100:
+        return fail("El nombre debe tener entre 2 y 100 caracteres.", 400)
+    if not isinstance(imagen, str) or not safe_image.fullmatch(imagen):
+        return fail("Selecciona una imagen válida.", 400)
+    try:
+        precio_val = Decimal(str(precio)).quantize(Decimal("0.01"))
+        if precio_val <= 0:
+            return fail("El precio debe ser mayor a 0.", 400)
+    except Exception:
+        return fail("El precio ingresado no es válido.", 400)
+
+    # Generar un código único para el catálogo a partir del nombre
+    base_code = re.sub(r"[^a-z0-9]+", "-", nombre.strip().lower()).strip("-")[:50]
+    codigo = f"{base_code}-{uuid4().hex[:6]}"
+
+    with db().cursor() as cursor:
+        cursor.execute(
+            """INSERT INTO productos (vendedor_id, catalogo_codigo, nombre, descripcion, precio, stock, imagen, clasificacion, tipo)
+               VALUES (%s, %s, %s, %s, %s, 10, %s, %s, %s)""",
+            (user["id"], codigo, nombre.strip(), descripcion.strip(), precio_val, imagen, clasificacion, tipo)
+        )
+        product_id = cursor.lastrowid
+
+    return jsonify(
+        success=True,
+        product={
+            "id": codigo,
+            "name": nombre.strip(),
+            "description": descripcion.strip(),
+            "price": float(precio_val),
+            "collection": clasificacion,
+            "type": tipo,
+            "image": f"/static/armas/{imagen}"
+        }
+    ), 201
+
+
+@app.delete("/api/admin/productos/<codigo>")
+def delete_product(codigo):
+    user = current_user()
+    if not user or user["role"] != "admin":
+        return fail("Solo el administrador puede eliminar armas del catálogo.", 403)
+
+    connection = db()
+    connection.begin()
+    try:
+        # Verificar si el producto existe
+        prod = query("SELECT id, nombre FROM productos WHERE catalogo_codigo = %s", (codigo,), one=True)
+        if not prod:
+            connection.rollback()
+            return fail("El arma no existe en el catálogo.", 404)
+
+        # Si el producto está en facturas previas, eliminamos el código de catálogo para ocultarlo
+        # o borramos si no tiene órdenes vinculadas
+        orders_count = query("SELECT COUNT(*) AS c FROM detalle_facturas WHERE producto_id = %s", (prod["id"],), one=True)
+        with connection.cursor() as cursor:
+            if orders_count and orders_count["c"] > 0:
+                # Desactivar del catálogo para mantener integridad referencial de facturas
+                cursor.execute(
+                    "UPDATE productos SET catalogo_codigo = NULL, clasificacion = NULL WHERE id = %s",
+                    (prod["id"],)
+                )
+            else:
+                cursor.execute("DELETE FROM productos WHERE id = %s", (prod["id"],))
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+    return jsonify(success=True, message=f"Arma '{prod['nombre']}' eliminada del catálogo.")
+
+@app.get("/api/orders/<number>")
+def get_order(number):
+    user = current_user()
+    if not user:
+        return fail("Inicia sesión para continuar.", 401)
+    
+    # VULNERABILIDAD CONTROLADA (IDOR):
+    # Se consulta la factura únicamente por su número/código,
+    # omitiendo deliberadamente la validación 'AND comprador_id = user["id"]'.
+    orders = order_views("f.numero_factura = %s", (number,))
+    if not orders:
+        return fail("Factura no encontrada.", 404)
+    return jsonify(order=orders[0])
