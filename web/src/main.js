@@ -126,10 +126,27 @@ function render(focus = false) {
 // Descarta respuestas de páginas abandonadas y aplica los permisos antes de pedir datos.
 async function openPage(focus = false) {
   const version = ++routeVersion;
-  const [page] = currentRoute();
+  const [page, id] = currentRoute();
   ordersError = "";
 
-  if (orderPages.has(page) && user && permissions[page].includes(user.role)) {
+  if (page === "comprobante" && id && user) {
+    main.innerHTML = head("Pedidos / Servicio", "Cargando comprobante", "Consultando pedido…");
+    try {
+      const result = await request(`orders/${id}`);
+      if (version !== routeVersion) return;
+      // Si la factura no estaba en la lista local, la añadimos para renderizarla
+      const existingIdx = orders.findIndex(o => o.id === result.order.id);
+      if (existingIdx >= 0) {
+        orders[existingIdx] = result.order;
+      } else {
+        orders.push(result.order);
+      }
+    } catch (error) {
+      if (version !== routeVersion) return;
+      if (error.status === 401) user = null;
+      else ordersError = error.message;
+    }
+  } else if (orderPages.has(page) && user && permissions[page].includes(user.role)) {
     main.innerHTML = head("Pedidos / Servicio", "Cargando pedidos", "Consultando tu cuenta…");
 
     try {

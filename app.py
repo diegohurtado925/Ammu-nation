@@ -435,4 +435,16 @@ def delete_product(codigo):
 
     return jsonify(success=True, message=f"Arma '{prod['nombre']}' eliminada del catálogo.")
 
-
+@app.get("/api/orders/<number>")
+def get_order(number):
+    user = current_user()
+    if not user:
+        return fail("Inicia sesión para continuar.", 401)
+    
+    # VULNERABILIDAD CONTROLADA (IDOR):
+    # Se consulta la factura únicamente por su número/código,
+    # omitiendo deliberadamente la validación 'AND comprador_id = user["id"]'.
+    orders = order_views("f.numero_factura = %s", (number,))
+    if not orders:
+        return fail("Factura no encontrada.", 404)
+    return jsonify(order=orders[0])
