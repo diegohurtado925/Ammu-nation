@@ -46,8 +46,9 @@ def fail(message, status):
 
 @app.errorhandler(pymysql.MySQLError)
 def database_error(error):
-    app.logger.error("MySQL: %s", error.args[0] if error.args else type(error).__name__)
-    return fail("No se pudo consultar MySQL. Revisa la conexión y la migración.", 503)
+    app.logger.error("MySQL: %s - %s", getattr(error, "args", error), error)
+    detail = error.args[1] if len(error.args) > 1 else str(error)
+    return fail(f"Error de base de datos: {detail}", 503)
 
 
 @app.errorhandler(Exception)
@@ -265,7 +266,7 @@ def create_order():
             placeholders = ", ".join(["%s"] * len(quantities))
             products = query(
                 f"""SELECT id, catalogo_codigo, precio FROM productos WHERE {catalog_filter}
-                    AND catalogo_codigo IN ({placeholders}) FOR SHARE""",
+                    AND catalogo_codigo IN ({placeholders}) LOCK IN SHARE MODE""",
                 tuple(quantities),
             )
             if len(products) != len(quantities) or any(product["precio"] < 0 for product in products):
