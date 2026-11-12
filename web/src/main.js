@@ -73,6 +73,17 @@ const pages = {
   ayuda: help
 };
 
+function generateUUID() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 function currentRoute() {
   const [page, id] = (location.hash.slice(1) || "inicio").split("/");
   if (page === "gta") return ["armas", "gta"];
@@ -163,9 +174,11 @@ async function openPage(focus = false) {
 
   render(focus);
 
-  if (page === "admin" && user?.role === "admin") {
+  if ((page === "admin" && user?.role === "admin") || (page === "vendedor" && user?.role === "seller")) {
     setupAdminWeaponForm();
-    renderAdminWeaponsList();
+    if (user?.role === "admin") {
+      renderAdminWeaponsList();
+    }
   }
 }
 
@@ -212,30 +225,62 @@ function renderAdminWeaponsList() {
   `;
 }
 
+let uploadedImageData = null;
+
 async function setupAdminWeaponForm() {
+  const fileInput = document.querySelector("#weapon-file-input");
   const select = document.querySelector("#weapon-image-select");
   const preview = document.querySelector("#preview-img");
   const label = document.querySelector("#preview-label");
-  if (!select) return;
+  if (!preview) return;
 
-  try {
-    const data = await request("admin/armas-disponibles");
-    select.innerHTML = '<option value="">-- Elige una imagen del arsenal --</option>' +
-      data.images.map(img => `<option value="${img}">${img}</option>`).join("");
-    
-    select.addEventListener("change", () => {
-      const val = select.value;
-      if (val) {
-        preview.src = `/static/armas/${val}`;
-        preview.style.display = "block";
-        label.textContent = val;
-      } else {
-        preview.src = "/static/armas/placeholder.svg";
-        label.textContent = "Selecciona una imagen para previsualizar";
+  uploadedImageData = null;
+
+  if (fileInput) {
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+
+      if (file.size > 4 * 1024 * 1024) {
+        alert("La imagen seleccionada no debe superar los 4 MB.");
+        fileInput.value = "";
+        return;
       }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        uploadedImageData = e.target.result;
+        preview.src = uploadedImageData;
+        preview.style.display = "block";
+        label.textContent = `Archivo: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+        if (select) select.value = "";
+      };
+      reader.readAsDataURL(file);
     });
-  } catch (e) {
-    select.innerHTML = '<option value="">Error al cargar imágenes</option>';
+  }
+
+  if (select) {
+    try {
+      const data = await request("admin/armas-disponibles");
+      select.innerHTML = '<option value="">-- Elige una imagen del arsenal pre-cargado --</option>' +
+        data.images.map(img => `<option value="${img}">${img}</option>`).join("");
+      
+      select.addEventListener("change", () => {
+        const val = select.value;
+        if (val) {
+          uploadedImageData = null;
+          if (fileInput) fileInput.value = "";
+          preview.src = `/static/armas/${val}`;
+          preview.style.display = "block";
+          label.textContent = `Arsenal: ${val}`;
+        } else if (!uploadedImageData) {
+          preview.src = "/static/armas/placeholder.svg";
+          label.textContent = "Selecciona un archivo o imagen para previsualizar";
+        }
+      });
+    } catch (e) {
+      select.innerHTML = '<option value="">Arsenal pre-cargado no disponible</option>';
+    }
   }
 }
 
@@ -330,9 +375,16 @@ main.addEventListener("submit", async event => {
 
   try {
     if (form.id === "add-weapon-form") {
+      if (uploadedImageData) {
+        data.imagen_data = uploadedImageData;
+      }
+      if (!data.imagen && !data.imagen_data) {
+        throw new Error("Debes subir una imagen desde tus documentos o seleccionar una del arsenal.");
+      }
       const res = await request("admin/productos", "POST", data);
       announce("¡Arma agregada al catálogo con éxito!");
       form.reset();
+      uploadedImageData = null;
       // Recargar catálogo actualizado
       const catalogData = await request("catalog");
       setCatalog(catalogData.items);
@@ -348,7 +400,7 @@ main.addEventListener("submit", async event => {
       const fingerprint = JSON.stringify([user.id, lines]);
 
       // Reutiliza la clave si la confirmación falla después de llegar al servidor.
-      if (purchase?.fingerprint !== fingerprint) purchase = { fingerprint, key: crypto.randomUUID() };
+      if (purchase?.fingerprint !== fingerprint) purchase = { fingerprint, key: generateUUID() };
       const { order } = await request("orders", "POST", { lines, key: purchase.key });
       if (purchase?.fingerprint !== fingerprint) return;
       purchase = null;

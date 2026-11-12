@@ -12,7 +12,7 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Strict"
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE") == "1"
-    MAX_CONTENT_LENGTH = 8 * 1024
+    MAX_CONTENT_LENGTH = 5 * 1024 * 1024
 
     MYSQL_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
     MYSQL_USER = os.environ.get("MYSQL_USER", "ammunation_user")
