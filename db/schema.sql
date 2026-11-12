@@ -24,11 +24,14 @@ CREATE TABLE usuarios (
 CREATE TABLE productos (
     id INT AUTO_INCREMENT PRIMARY KEY,
     vendedor_id INT NOT NULL,
+    catalogo_codigo VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE,
     nombre VARCHAR(100) NOT NULL,
     descripcion TEXT,
     precio DECIMAL(10, 2) NOT NULL,
     stock INT NOT NULL DEFAULT 0,
     imagen VARCHAR(255) DEFAULT 'default_weapon.png',
+    clasificacion ENUM('gta', 'valorant') NULL,
+    tipo VARCHAR(50) NULL,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_productos_vendedor FOREIGN KEY (vendedor_id) REFERENCES usuarios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -41,8 +44,11 @@ CREATE TABLE facturas (
     numero_factura VARCHAR(20) NOT NULL UNIQUE,
     total DECIMAL(10, 2) NOT NULL,
     direccion_envio VARCHAR(255) NOT NULL,
+    estado ENUM('Confirmado', 'Completado', 'Cancelado') NOT NULL DEFAULT 'Confirmado',
+    clave_checkout CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
     fecha_emision TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_facturas_comprador FOREIGN KEY (comprador_id) REFERENCES usuarios(id) ON DELETE CASCADE
+    CONSTRAINT fk_facturas_comprador FOREIGN KEY (comprador_id) REFERENCES usuarios(id) ON DELETE CASCADE,
+    CONSTRAINT uq_checkout_comprador UNIQUE (comprador_id, clave_checkout)
 ) ENGINE=InnoDB;
 
 -- 4. Detalle de Facturas

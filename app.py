@@ -1,3 +1,5 @@
+import base64
+import os
 import re
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -44,8 +46,9 @@ def fail(message, status):
 
 @app.errorhandler(pymysql.MySQLError)
 def database_error(error):
-    app.logger.error("MySQL: %s", error.args[0] if error.args else type(error).__name__)
-    return fail("No se pudo consultar MySQL. Revisa la conexión y la migración.", 503)
+    app.logger.error("MySQL: %s - %s", getattr(error, "args", error), error)
+    detail = error.args[1] if len(error.args) > 1 else str(error)
+    return fail(f"Error de base de datos: {detail}", 503)
 
 
 @app.errorhandler(Exception)
@@ -263,7 +266,7 @@ def create_order():
             placeholders = ", ".join(["%s"] * len(quantities))
             products = query(
                 f"""SELECT id, catalogo_codigo, precio FROM productos WHERE {catalog_filter}
-                    AND catalogo_codigo IN ({placeholders}) FOR SHARE""",
+                    AND catalogo_codigo IN ({placeholders}) LOCK IN SHARE MODE""",
                 tuple(quantities),
             )
             if len(products) != len(quantities) or any(product["precio"] < 0 for product in products):
@@ -351,29 +354,63 @@ def available_weapon_images():
 @app.post("/api/admin/productos")
 def create_product():
     user = current_user()
-    if not user or user["role"] != "admin":
-        return fail("Solo el administrador puede agregar armas al catálogo.", 403)
+    if not user or user["role"] not in {"admin", "seller"}:
+        return fail("Solo administradores y vendedores pueden agregar armas al catálogo.", 403)
 
     data = request.get_json()
     nombre = data.get("nombre")
     descripcion = data.get("descripcion", "")
     precio = data.get("precio")
     imagen = data.get("imagen")
+    imagen_data = data.get("imagen_data")
     tipo = data.get("tipo", "Armas cortas")
     clasificacion = data.get("clasificacion", "gta")
+    stock = data.get("stock", 10)
+
     if clasificacion not in {"gta", "valorant"}:
         return fail("La procedencia seleccionada no es válida.", 400)
 
     if not isinstance(nombre, str) or not 2 <= len(nombre.strip()) <= 100:
         return fail("El nombre debe tener entre 2 y 100 caracteres.", 400)
-    if not isinstance(imagen, str) or not safe_image.fullmatch(imagen):
-        return fail("Selecciona una imagen válida.", 400)
+
     try:
         precio_val = Decimal(str(precio)).quantize(Decimal("0.01"))
         if precio_val <= 0:
             return fail("El precio debe ser mayor a 0.", 400)
     except Exception:
         return fail("El precio ingresado no es válido.", 400)
+
+    try:
+        stock_val = int(stock)
+        if stock_val < 0 or stock_val > 9999:
+            stock_val = 10
+    except Exception:
+        stock_val = 10
+
+    # Procesar imagen cargada desde documentos del usuario (Base64)
+    if isinstance(imagen_data, str) and imagen_data.startswith("data:image/"):
+        match = re.match(r"^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,(.+)$", imagen_data, re.I)
+        if not match:
+            return fail("Formato de imagen no soportado. Usa PNG, JPG, WebP o SVG.", 400)
+        
+        ext_map = {"png": "png", "jpeg": "jpg", "jpg": "jpg", "webp": "webp", "svg+xml": "svg"}
+        ext = ext_map.get(match.group(1).lower(), "png")
+        try:
+            image_bytes = base64.b64decode(match.group(2))
+            if len(image_bytes) > 4 * 1024 * 1024:
+                return fail("La imagen excede el límite de 4 MB.", 400)
+            
+            clean_name = re.sub(r"[^a-z0-9]+", "_", nombre.strip().lower()).strip("_")[:20]
+            imagen = f"doc_{clean_name}_{uuid4().hex[:8]}.{ext}"
+            
+            armas_dir = os.path.join(app.root_path, "web", "armas")
+            os.makedirs(armas_dir, exist_ok=True)
+            with open(os.path.join(armas_dir, imagen), "wb") as f:
+                f.write(image_bytes)
+        except Exception as e:
+            return fail(f"Error al procesar la imagen: {e}", 400)
+    elif not isinstance(imagen, str) or not safe_image.fullmatch(imagen):
+        return fail("Selecciona una imagen válida del arsenal o sube una desde tus documentos.", 400)
 
     # Generar un código único para el catálogo a partir del nombre
     base_code = re.sub(r"[^a-z0-9]+", "-", nombre.strip().lower()).strip("-")[:50]
@@ -382,8 +419,8 @@ def create_product():
     with db().cursor() as cursor:
         cursor.execute(
             """INSERT INTO productos (vendedor_id, catalogo_codigo, nombre, descripcion, precio, stock, imagen, clasificacion, tipo)
-               VALUES (%s, %s, %s, %s, %s, 10, %s, %s, %s)""",
-            (user["id"], codigo, nombre.strip(), descripcion.strip(), precio_val, imagen, clasificacion, tipo)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (user["id"], codigo, nombre.strip(), descripcion.strip(), precio_val, stock_val, imagen, clasificacion, tipo)
         )
         product_id = cursor.lastrowid
 
@@ -394,6 +431,7 @@ def create_product():
             "name": nombre.strip(),
             "description": descripcion.strip(),
             "price": float(precio_val),
+            "stock": stock_val,
             "collection": clasificacion,
             "type": tipo,
             "image": f"/static/armas/{imagen}"
