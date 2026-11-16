@@ -88,16 +88,16 @@ INSERT INTO productos (id, vendedor_id, nombre, descripcion, precio, stock, imag
 
 -- Facturas de prueba iniciales (para verificar compras e IDOR)
 -- Factura 1 pertenece al comprador 3 (comprador1)
-INSERT INTO facturas (id, comprador_id, numero_factura, total, direccion_envio) VALUES
-(1, 3, 'INV-2026-0001', 770.00, 'Grove Street 12, Los Santos');
+INSERT INTO facturas (id, comprador_id, numero_factura, total, direccion_envio, clave_checkout) VALUES
+(1, 3, 'INV-2026-0001', 770.00, 'Grove Street 12, Los Santos', '00000000-0000-4000-8000-000000000001');
 
 INSERT INTO detalle_facturas (factura_id, producto_id, cantidad, precio_unitario, subtotal) VALUES
 (1, 1, 1, 450.00, 450.00),
 (1, 4, 1, 320.00, 320.00);
 
 -- Factura 2 pertenece al comprador 4 (comprador2)
-INSERT INTO facturas (id, comprador_id, numero_factura, total, direccion_envio) VALUES
-(2, 4, 'INV-2026-0002', 1250.00, 'Vinewood Hills 404, Los Santos');
+INSERT INTO facturas (id, comprador_id, numero_factura, total, direccion_envio, clave_checkout) VALUES
+(2, 4, 'INV-2026-0002', 1250.00, 'Vinewood Hills 404, Los Santos', '00000000-0000-4000-8000-000000000002');
 
 INSERT INTO detalle_facturas (factura_id, producto_id, cantidad, precio_unitario, subtotal) VALUES
 (2, 2, 1, 1250.00, 1250.00);

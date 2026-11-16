@@ -1,5 +1,5 @@
 import { items, setCatalog } from "./catalogo.js";
-import { head } from "./components/ui.js";
+import { escapeText, head } from "./components/ui.js";
 import { createStore } from "./state/shop.js";
 import { request } from "./state/api.js";
 import { home } from "./pages/home.js";
@@ -172,6 +172,10 @@ async function openPage(focus = false) {
     }
   }
 
+  if (user && user.role !== "customer" && store.count > 0) {
+    store.clear();
+  }
+
   render(focus);
 
   if ((page === "admin" && user?.role === "admin") || (page === "vendedor" && user?.role === "seller")) {
@@ -207,13 +211,13 @@ function renderAdminWeaponsList() {
         <tbody>
           ${items.map(item => `
             <tr>
-              <td><img src="${item.image}" alt="" style="height:36px; max-width:65px; object-fit:contain;"></td>
-              <td><strong>${item.name}</strong></td>
+              <td><img src="${escapeText(item.image)}" alt="" style="height:36px; max-width:65px; object-fit:contain;"></td>
+              <td><strong>${escapeText(item.name)}</strong></td>
               <td><span class="mono" style="font-size:0.75rem; color:${item.collection === 'gta' ? '#a1d995' : '#ff5e78'};">${item.collection === 'gta' ? 'Arma Real' : 'Valorant'}</span></td>
-              <td>${item.type}</td>
-              <td><strong>$${item.price.toFixed(2)}</strong></td>
+              <td>${escapeText(item.type)}</td>
+              <td><strong>$${Number(item.price).toFixed(2)}</strong></td>
               <td>
-                <button class="button danger-btn" type="button" data-delete-weapon="${item.id}" style="padding: 4px 10px; font-size: 0.78rem; background: #7a1b1b; color: #fff; border-color: #d95b53;">
+                <button class="button danger-btn" type="button" data-delete-weapon="${escapeText(item.id)}" style="padding: 4px 10px; font-size: 0.78rem; background: #7a1b1b; color: #fff; border-color: #d95b53;">
                   🗑 Eliminar
                 </button>
               </td>
@@ -241,6 +245,12 @@ async function setupAdminWeaponForm() {
       const file = fileInput.files?.[0];
       if (!file) return;
 
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+        alert("Formato no permitido. Usa únicamente imágenes PNG, JPG o WebP.");
+        fileInput.value = "";
+        return;
+      }
+
       if (file.size > 4 * 1024 * 1024) {
         alert("La imagen seleccionada no debe superar los 4 MB.");
         fileInput.value = "";
@@ -263,7 +273,7 @@ async function setupAdminWeaponForm() {
     try {
       const data = await request("admin/armas-disponibles");
       select.innerHTML = '<option value="">-- Elige una imagen del arsenal pre-cargado --</option>' +
-        data.images.map(img => `<option value="${img}">${img}</option>`).join("");
+        data.images.map(img => `<option value="${escapeText(img)}">${escapeText(img)}</option>`).join("");
       
       select.addEventListener("change", () => {
         const val = select.value;
@@ -329,6 +339,8 @@ document.addEventListener("click", async event => {
       user = null;
       orders = [];
       returnTo = "";
+      store.clear();
+      count.textContent = 0;
       go("#inicio");
       announce("Sesión cerrada.");
     } catch (error) {
@@ -391,6 +403,10 @@ main.addEventListener("submit", async event => {
       go("#armas");
     } else if (form.dataset.auth) {
       user = (await request(form.dataset.auth, "POST", data)).user;
+      if (user.role !== "customer") {
+        store.clear();
+        count.textContent = 0;
+      }
       const destination = returnTo || "#cuenta";
       returnTo = "";
       go(destination);

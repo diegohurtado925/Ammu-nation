@@ -1,7 +1,10 @@
 import base64
+from collections import defaultdict, deque
 import os
 import re
+import time
 from decimal import Decimal
+from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 import pymysql
@@ -19,6 +22,44 @@ statuses = {"Confirmado", "Completado", "Cancelado"}
 catalog_filter = "clasificacion IN ('gta', 'valorant') AND catalogo_codigo IS NOT NULL"
 safe_code = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 safe_image = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:svg|png|webp|jpe?g)", re.I)
+
+RATE_LIMIT_WINDOW = 60.0
+MAX_AUTH_ATTEMPTS = 5
+_auth_attempts = defaultdict(deque)
+_dummy_password_hash = generate_password_hash("timing-mitigation-placeholder", method="pbkdf2:sha256")
+
+
+def _client_ip():
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.remote_addr or "127.0.0.1"
+
+
+def _is_rate_limited(bucket_key, max_attempts=MAX_AUTH_ATTEMPTS, window=RATE_LIMIT_WINDOW):
+    now = time.monotonic()
+    q = _auth_attempts[bucket_key]
+    while q and now - q[0] > window:
+        q.popleft()
+    return len(q) >= max_attempts
+
+
+def _record_attempt(bucket_key):
+    _auth_attempts[bucket_key].append(time.monotonic())
+
+
+def _clear_attempts(bucket_key):
+    _auth_attempts.pop(bucket_key, None)
+
+
+def _is_valid_raster_image(data: bytes, ext: str) -> bool:
+    if ext == "png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext == "jpg":
+        return data.startswith(b"\xff\xd8\xff")
+    if ext == "webp":
+        return len(data) >= 12 and data.startswith(b"RIFF") and data[8:12] == b"WEBP"
+    return False
 
 
 def db():
@@ -47,14 +88,13 @@ def fail(message, status):
 @app.errorhandler(pymysql.MySQLError)
 def database_error(error):
     app.logger.error("MySQL: %s - %s", getattr(error, "args", error), error)
-    detail = error.args[1] if len(error.args) > 1 else str(error)
-    return fail(f"Error de base de datos: {detail}", 503)
+    return fail("Error de base de datos: servicio no disponible temporalmente.", 503)
 
 
 @app.errorhandler(Exception)
 def unhandled_error(error):
     app.logger.exception("Error no controlado: %s", error)
-    return fail(f"Error interno del servidor: {error}", 500)
+    return fail("Error interno del servidor.", 500)
 
 
 @app.errorhandler(413)
@@ -64,13 +104,22 @@ def payload_too_large(_error):
 
 @app.before_request
 def validate_origin():
-    if request.path.startswith("/api/") and request.method in {"POST", "PATCH"}:
+    if request.path.startswith("/api/") and request.method in {"POST", "PATCH", "DELETE"}:
         if not app.secret_key:
             return fail("Configura SECRET_KEY antes de iniciar sesión o registrar pedidos.", 503)
+        expected_origin = request.host_url.rstrip("/")
         origin = request.headers.get("Origin")
-        if not request.is_json or (origin and origin != request.host_url.rstrip("/")):
+        referer = request.headers.get("Referer")
+        if origin and origin != expected_origin:
             return fail("Origen o formato no permitido.", 403)
-        if not isinstance(request.get_json(silent=True), dict):
+        if not origin and referer:
+            parsed_ref = urlparse(referer)
+            ref_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
+            if ref_origin != expected_origin:
+                return fail("Origen o formato no permitido.", 403)
+        if not request.is_json:
+            return fail("Origen o formato no permitido.", 403)
+        if request.method in {"POST", "PATCH"} and not isinstance(request.get_json(silent=True), dict):
             return fail("Datos inválidos.", 400)
 
 
@@ -136,16 +185,22 @@ def sign_in(user, status=200):
 
 @app.post("/api/register")
 def register():
+    ip_bucket = f"register:{_client_ip()}"
+    if _is_rate_limited(ip_bucket):
+        return fail("Demasiados intentos de registro. Espera un minuto antes de volver a intentarlo.", 429)
     data = request.get_json()
     name = data.get("name")
     email = data.get("email")
     password = data.get("password")
     if not all(isinstance(value, str) for value in (name, email, password)):
+        _record_attempt(ip_bucket)
         return fail("Completa el nombre, el correo y la contraseña.", 400)
     name, email = name.strip(), email.strip().lower()
     if (not 2 <= len(name) <= 50 or len(email) > 100 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
             or not 8 <= len(password) <= 128):
+        _record_attempt(ip_bucket)
         return fail("Revisa el nombre, el correo y la contraseña de 8 a 128 caracteres.", 400)
+    _record_attempt(ip_bucket)
     try:
         with db().cursor() as cursor:
             cursor.execute(
@@ -163,17 +218,35 @@ def register():
 
 @app.post("/api/login")
 def login():
+    ip = _client_ip()
+    ip_bucket = f"login_ip:{ip}"
+    if _is_rate_limited(ip_bucket):
+        return fail("Demasiados intentos de inicio de sesión. Espera un minuto antes de volver a intentarlo.", 429)
     data = request.get_json()
     username = data.get("username")
     password = data.get("password")
     if not isinstance(username, str) or not isinstance(password, str) or len(username) > 50 or len(password) > 128:
+        _record_attempt(ip_bucket)
         return fail("Usuario o contraseña incorrectos.", 401)
+    clean_user = username.strip()
+    user_bucket = f"login_user:{ip}:{clean_user.lower()}"
+    if _is_rate_limited(user_bucket):
+        return fail("Demasiados intentos de inicio de sesión. Espera un minuto antes de volver a intentarlo.", 429)
     user = query(
         "SELECT id, username, email, rol, password_hash FROM usuarios WHERE username = %s",
-        (username.strip(),), one=True,
+        (clean_user,), one=True,
     )
-    if not user or not check_password_hash(user["password_hash"], password):
+    if not user:
+        check_password_hash(_dummy_password_hash, password)
+        _record_attempt(ip_bucket)
+        _record_attempt(user_bucket)
         return fail("Usuario o contraseña incorrectos.", 401)
+    if not check_password_hash(user["password_hash"], password):
+        _record_attempt(ip_bucket)
+        _record_attempt(user_bucket)
+        return fail("Usuario o contraseña incorrectos.", 401)
+    _clear_attempts(ip_bucket)
+    _clear_attempts(user_bucket)
     return sign_in(user)
 
 
@@ -183,16 +256,18 @@ def logout():
     return jsonify(user=None)
 
 
-def order_views(where, args):
+def order_views(where, args, *, require_checkout_key=True):
     # Las facturas anteriores al catálogo se conservan. Esta vista usa las creadas por el checkout digital.
+    checkout_filter = "f.clave_checkout IS NOT NULL AND " if require_checkout_key else ""
     rows = query(
         f"""SELECT f.numero_factura, f.estado,
                    UNIX_TIMESTAMP(f.fecha_emision) * 1000 AS fecha_ms,
-                   p.catalogo_codigo, p.nombre, d.precio_unitario, d.cantidad
+                   COALESCE(p.catalogo_codigo, CONCAT('item-', p.id)) AS catalogo_codigo,
+                   p.nombre, d.precio_unitario, d.cantidad
             FROM facturas f
             JOIN detalle_facturas d ON d.factura_id = f.id
             JOIN productos p ON p.id = d.producto_id
-            WHERE f.clave_checkout IS NOT NULL AND ({where})
+            WHERE {checkout_filter}({where})
             ORDER BY f.id DESC, d.id""",
         args,
     )
@@ -340,13 +415,12 @@ def change_status(number):
 @app.get("/api/admin/armas-disponibles")
 def available_weapon_images():
     user = current_user()
-    if not user or user["role"] != "admin":
-        return fail("Solo el administrador puede consultar las imágenes disponibles.", 403)
-    import os
+    if not user or user["role"] not in {"admin", "seller"}:
+        return fail("Solo administradores y vendedores pueden consultar las imágenes disponibles.", 403)
     armas_dir = os.path.join(app.root_path, "web", "armas")
     files = [
         f for f in sorted(os.listdir(armas_dir))
-        if f.endswith((".png", ".jpg", ".jpeg", ".svg", ".webp")) and not f.startswith(".")
+        if safe_image.fullmatch(f) and not f.startswith(".")
     ]
     return jsonify(images=files)
 
@@ -373,10 +447,17 @@ def create_product():
     if not isinstance(nombre, str) or not 2 <= len(nombre.strip()) <= 100:
         return fail("El nombre debe tener entre 2 y 100 caracteres.", 400)
 
+    if not isinstance(descripcion, str) or len(descripcion.strip()) > 1000:
+        return fail("La descripción no puede superar los 1000 caracteres.", 400)
+
+    if not isinstance(tipo, str) or not 1 <= len(tipo.strip()) <= 50:
+        return fail("La categoría seleccionada no es válida.", 400)
+    tipo = tipo.strip()
+
     try:
         precio_val = Decimal(str(precio)).quantize(Decimal("0.01"))
-        if precio_val <= 0:
-            return fail("El precio debe ser mayor a 0.", 400)
+        if precio_val <= 0 or precio_val > Decimal("99999999.99"):
+            return fail("El precio debe ser mayor a 0 y no exceder el límite permitido.", 400)
     except Exception:
         return fail("El precio ingresado no es válido.", 400)
 
@@ -387,20 +468,24 @@ def create_product():
     except Exception:
         stock_val = 10
 
-    # Procesar imagen cargada desde documentos del usuario (Base64)
+    # Procesar imagen cargada desde documentos del usuario (Base64):
+    # Solo se permiten formatos rasterizados (PNG, JPG, WebP) verificando su firma binaria (magic bytes)
+    # para impedir la inyección de scripts mediante archivos SVG o políglotas.
     if isinstance(imagen_data, str) and imagen_data.startswith("data:image/"):
-        match = re.match(r"^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,(.+)$", imagen_data, re.I)
+        match = re.match(r"^data:image\/(png|jpeg|jpg|webp);base64,(.+)$", imagen_data, re.I)
         if not match:
-            return fail("Formato de imagen no soportado. Usa PNG, JPG, WebP o SVG.", 400)
+            return fail("Formato de imagen no soportado por seguridad. Usa PNG, JPG o WebP.", 400)
         
-        ext_map = {"png": "png", "jpeg": "jpg", "jpg": "jpg", "webp": "webp", "svg+xml": "svg"}
+        ext_map = {"png": "png", "jpeg": "jpg", "jpg": "jpg", "webp": "webp"}
         ext = ext_map.get(match.group(1).lower(), "png")
         try:
-            image_bytes = base64.b64decode(match.group(2))
+            image_bytes = base64.b64decode(match.group(2), validate=True)
             if len(image_bytes) > 4 * 1024 * 1024:
                 return fail("La imagen excede el límite de 4 MB.", 400)
+            if not _is_valid_raster_image(image_bytes, ext):
+                return fail("El contenido del archivo no coincide con una imagen válida.", 400)
             
-            clean_name = re.sub(r"[^a-z0-9]+", "_", nombre.strip().lower()).strip("_")[:20]
+            clean_name = re.sub(r"[^a-z0-9]+", "_", nombre.strip().lower()).strip("_")[:20] or "arma"
             imagen = f"doc_{clean_name}_{uuid4().hex[:8]}.{ext}"
             
             armas_dir = os.path.join(app.root_path, "web", "armas")
@@ -408,12 +493,13 @@ def create_product():
             with open(os.path.join(armas_dir, imagen), "wb") as f:
                 f.write(image_bytes)
         except Exception as e:
-            return fail(f"Error al procesar la imagen: {e}", 400)
+            app.logger.warning("Error procesando imagen subida: %s", e)
+            return fail("Error al procesar la imagen suministrada.", 400)
     elif not isinstance(imagen, str) or not safe_image.fullmatch(imagen):
         return fail("Selecciona una imagen válida del arsenal o sube una desde tus documentos.", 400)
 
     # Generar un código único para el catálogo a partir del nombre
-    base_code = re.sub(r"[^a-z0-9]+", "-", nombre.strip().lower()).strip("-")[:50]
+    base_code = re.sub(r"[^a-z0-9]+", "-", nombre.strip().lower()).strip("-")[:50] or "arma"
     codigo = f"{base_code}-{uuid4().hex[:6]}"
 
     with db().cursor() as cursor:
@@ -422,7 +508,6 @@ def create_product():
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (user["id"], codigo, nombre.strip(), descripcion.strip(), precio_val, stock_val, imagen, clasificacion, tipo)
         )
-        product_id = cursor.lastrowid
 
     return jsonify(
         success=True,
@@ -444,6 +529,8 @@ def delete_product(codigo):
     user = current_user()
     if not user or user["role"] != "admin":
         return fail("Solo el administrador puede eliminar armas del catálogo.", 403)
+    if not safe_code.fullmatch(codigo):
+        return fail("El arma no existe en el catálogo.", 404)
 
     connection = db()
     connection.begin()
@@ -473,6 +560,7 @@ def delete_product(codigo):
 
     return jsonify(success=True, message=f"Arma '{prod['nombre']}' eliminada del catálogo.")
 
+
 @app.get("/api/orders/<number>")
 def get_order(number):
     user = current_user()
@@ -482,7 +570,7 @@ def get_order(number):
     # VULNERABILIDAD CONTROLADA (IDOR):
     # Se consulta la factura únicamente por su número/código,
     # omitiendo deliberadamente la validación 'AND comprador_id = user["id"]'.
-    orders = order_views("f.numero_factura = %s", (number,))
+    orders = order_views("f.numero_factura = %s", (number,), require_checkout_key=False)
     if not orders:
         return fail("Factura no encontrada.", 404)
     return jsonify(order=orders[0])

@@ -20,7 +20,7 @@ function productCard(item) {
       <p>${escapeText(item.description)}</p>
       <div class="card-foot">
         <span class="price">${formatPrice(item.price)}</span>
-        <a class="button primary" href="#pieza/${item.id}" aria-label="Ver ${escapeText(item.name)}">Ver ficha</a>
+        <a class="button primary" href="#pieza/${escapeText(item.id)}" aria-label="Ver ${escapeText(item.name)}">Ver ficha</a>
       </div>
     </div>
   </article>`;
@@ -112,11 +112,11 @@ export function productDetail(item, isAdmin = false) {
           ${isReal ? "★ EQUIPAMIENTO REAL MILITAR Y DEFENSA" : "◆ EDICIÓN DIGITAL DE VIDEOJUEGO"}
         </p>
         <div class="actions">
-          <button class="button primary" type="button" data-add="${item.id}">Añadir al carrito</button>
+          <button class="button primary" type="button" data-add="${escapeText(item.id)}">Añadir al carrito</button>
           <a class="button" href="#carrito">Ver carrito</a>
           ${
             isAdmin
-              ? `<button class="button danger-btn" type="button" data-delete-weapon="${item.id}" style="background: #7a1b1b; color: #fff; border-color: #d95b53; margin-left: auto;">🗑 Eliminar arma</button>`
+              ? `<button class="button danger-btn" type="button" data-delete-weapon="${escapeText(item.id)}" style="background: #7a1b1b; color: #fff; border-color: #d95b53; margin-left: auto;">🗑 Eliminar arma</button>`
               : ""
           }
         </div>
