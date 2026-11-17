@@ -1,14 +1,18 @@
+import base64
 import unittest
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-from app import app
+import pymysql
+
+from app import _auth_attempts, app
 
 
 class ApiTest(unittest.TestCase):
     def setUp(self):
         app.config.update(TESTING=True, SECRET_KEY="clave-solo-para-pruebas")
+        _auth_attempts.clear()
         self.client = app.test_client()
 
     def test_frontend_and_catalog_from_database(self):
@@ -87,6 +91,61 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(self.client.post("/api/orders", json=data).status_code, 400)
         db.rollback.assert_called_once()
         db.commit.assert_not_called()
+
+    def test_svg_and_spoofed_image_uploads_are_blocked(self):
+        svg_payload = base64.b64encode(b"<svg onload=alert(1)></svg>").decode("ascii")
+        spoofed_png = base64.b64encode(b"<script>alert(1)</script>").decode("ascii")
+        with patch("app.current_user", return_value={"id": 2, "role": "seller"}):
+            res_svg = self.client.post("/api/admin/productos", json={
+                "nombre": "Arma SVG",
+                "precio": "100.00",
+                "clasificacion": "gta",
+                "imagen_data": f"data:image/svg+xml;base64,{svg_payload}",
+            })
+            self.assertEqual(res_svg.status_code, 400)
+            res_spoof = self.client.post("/api/admin/productos", json={
+                "nombre": "Arma Spoof",
+                "precio": "100.00",
+                "clasificacion": "gta",
+                "imagen_data": f"data:image/png;base64,{spoofed_png}",
+            })
+            self.assertEqual(res_spoof.status_code, 400)
+
+    def test_delete_requires_valid_origin_and_json(self):
+        with patch("app.current_user", return_value={"id": 1, "role": "admin"}):
+            # Solicitud sin Content-Type JSON es rechazada (protección CSRF)
+            res_no_json = self.client.delete("/api/admin/productos/vandal")
+            self.assertEqual(res_no_json.status_code, 403)
+            # Solicitud desde un Origin externo es rechazada
+            res_bad_origin = self.client.delete(
+                "/api/admin/productos/vandal",
+                json={},
+                headers={"Origin": "http://sitio-malicioso.example"},
+            )
+            self.assertEqual(res_bad_origin.status_code, 403)
+
+    def test_login_rate_limiting_blocks_brute_force(self):
+        with patch("app.query", return_value=None):
+            for _ in range(5):
+                res = self.client.post("/api/login", json={"username": "admin", "password": "wrong"})
+                self.assertEqual(res.status_code, 401)
+            blocked = self.client.post("/api/login", json={"username": "admin", "password": "wrong"})
+            self.assertEqual(blocked.status_code, 429)
+
+    def test_error_handlers_do_not_leak_internal_details(self):
+        with patch("app.query", side_effect=pymysql.MySQLError(1054, "Unknown column 'secreto_interno' in 'field list'")):
+            res = self.client.get("/api/catalog")
+        self.assertEqual(res.status_code, 503)
+        self.assertNotIn("secreto_interno", res.json["error"])
+
+    def test_controlled_idor_allows_fetching_order_by_number(self):
+        sample_order = [{"id": "INV-2026-0001", "status": "Confirmado", "lines": []}]
+        with patch("app.current_user", return_value={"id": 4, "role": "customer"}):
+            with patch("app.order_views", return_value=sample_order) as views_mock:
+                res = self.client.get("/api/orders/INV-2026-0001")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json["order"]["id"], "INV-2026-0001")
+        views_mock.assert_called_once_with("f.numero_factura = %s", ("INV-2026-0001",), require_checkout_key=False)
 
 
 if __name__ == "__main__":

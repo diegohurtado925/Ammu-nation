@@ -1,5 +1,5 @@
 import { collections } from "../catalogo.js";
-import { head } from "../components/ui.js";
+import { escapeText, head } from "../components/ui.js";
 import { formatPrice, statuses, total } from "../state/shop.js";
 import { orderDate } from "./checkout.js";
 
@@ -46,16 +46,16 @@ export function adminPage(orders, seller = false) {
                 </thead>
                 <tbody>
                   ${orders.map(order => `<tr>
-                    <td><a class="text-link" href="#comprobante/${order.id}">${order.id}</a><br>${orderDate(order)}</td>
+                    <td><a class="text-link" href="#comprobante/${escapeText(order.id)}">${escapeText(order.id)}</a><br>${orderDate(order)}</td>
                     <td>${formatPrice(total(order.lines))}</td>
                     <td>
                       ${
                         seller && order.status !== "Confirmado"
-                          ? `<span class="badge">${order.status}</span>`
-                          : `<form class="admin-form" data-order="${order.id}">
-                              <select name="status" aria-label="Estado de ${order.id}">
+                          ? `<span class="badge">${escapeText(order.status)}</span>`
+                          : `<form class="admin-form" data-order="${escapeText(order.id)}">
+                              <select name="status" aria-label="Estado de ${escapeText(order.id)}">
                                 ${(seller ? ["Completado"] : statuses)
-                                  .map(status => `<option${status === order.status ? " selected" : ""}>${status}</option>`)
+                                  .map(status => `<option${status === order.status ? " selected" : ""}>${escapeText(status)}</option>`)
                                   .join("")}
                               </select>
                               <button class="button" type="submit">Guardar</button>
@@ -77,7 +77,7 @@ export function adminPage(orders, seller = false) {
           <input type="text" name="nombre" placeholder="Ej: Colt M1911 Clásica" required minlength="2" maxlength="100">
         </label>
         <label>Descripción detallada:
-          <textarea name="descripcion" rows="3" placeholder="Descripción táctica, calibre o especificaciones..." style="width:100%; padding:8px; background:#1e1e1e; color:#fff; border:1px solid #444; border-radius:4px; font-family:inherit;"></textarea>
+          <textarea name="descripcion" rows="3" maxlength="1000" placeholder="Descripción táctica, calibre o especificaciones..." style="width:100%; padding:8px; background:#1e1e1e; color:#fff; border:1px solid #444; border-radius:4px; font-family:inherit;"></textarea>
         </label>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <label>Procedencia / Colección:
@@ -106,8 +106,8 @@ export function adminPage(orders, seller = false) {
             <input type="number" step="1" min="1" max="9999" name="stock" value="10" required>
           </label>
         </div>
-        <label>Subir imagen desde tus documentos:
-          <input type="file" id="weapon-file-input" accept="image/png, image/jpeg, image/webp, image/svg+xml" style="padding: 6px; background: #222; border: 1px solid #555; border-radius: 4px; width: 100%;">
+        <label>Subir imagen desde tus documentos (PNG, JPG o WebP):
+          <input type="file" id="weapon-file-input" accept="image/png, image/jpeg, image/webp" style="padding: 6px; background: #222; border: 1px solid #555; border-radius: 4px; width: 100%;">
         </label>
         <label>O si prefieres, selecciona del arsenal pre-cargado:
           <select name="imagen" id="weapon-image-select">

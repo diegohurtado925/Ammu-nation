@@ -24,13 +24,13 @@ export function cartPage(lines) {
             <h2>Tu selección</h2>
             ${lines.map(line => `<div class="cart-row">
               <div>
-                <a class="text-link" href="#pieza/${line.id}">${escapeText(line.name)}</a>
+                <a class="text-link" href="#pieza/${escapeText(line.id)}">${escapeText(line.name)}</a>
                 <p>${formatPrice(line.price)} por unidad</p>
               </div>
               <div class="qty">
-                <button class="button" type="button" data-change="-1" data-id="${line.id}" aria-label="Restar una unidad de ${escapeText(line.name)}">−</button>
+                <button class="button" type="button" data-change="-1" data-id="${escapeText(line.id)}" aria-label="Restar una unidad de ${escapeText(line.name)}">−</button>
                 <span>${line.quantity}</span>
-                <button class="button" type="button" data-change="1" data-id="${line.id}" aria-label="Sumar una unidad de ${escapeText(line.name)}">+</button>
+                <button class="button" type="button" data-change="1" data-id="${escapeText(line.id)}" aria-label="Sumar una unidad de ${escapeText(line.name)}">+</button>
               </div>
               <strong class="price">${formatPrice(line.price * line.quantity)}</strong>
             </div>`).join("")}
@@ -94,8 +94,8 @@ export function receipt(order, role = "customer") {
   return head("Compra / 03", "Comprobante de pedido", "Consulta el estado y el detalle de tu pedido.") +
     `<section class="box receipt">
       <div class="section-head">
-        <h2>${order.id}</h2>
-        <span class="badge">${order.status}</span>
+        <h2>${escapeText(order.id)}</h2>
+        <span class="badge">${escapeText(order.status)}</span>
       </div>
       <p>${orderDate(order)}</p>
       ${summary(order.lines)}
@@ -114,12 +114,12 @@ export function ordersPage(orders) {
       ? `<div class="stack">
           ${orders.map(order => `<article class="box order-row">
             <div>
-              <h3>${order.id}</h3>
+              <h3>${escapeText(order.id)}</h3>
               <p>${orderDate(order)}</p>
             </div>
-            <span class="badge">${order.status}</span>
+            <span class="badge">${escapeText(order.status)}</span>
             <strong class="price">${formatPrice(total(order.lines))}</strong>
-            <a class="button" href="#comprobante/${order.id}">Ver comprobante</a>
+            <a class="button" href="#comprobante/${escapeText(order.id)}">Ver comprobante</a>
           </article>`).join("")}
         </div>`
       : `<div class="box">
