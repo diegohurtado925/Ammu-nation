@@ -107,15 +107,15 @@ def validate_origin():
     if request.path.startswith("/api/") and request.method in {"POST", "PATCH", "DELETE"}:
         if not app.secret_key:
             return fail("Configura SECRET_KEY antes de iniciar sesión o registrar pedidos.", 503)
-        expected_origin = request.host_url.rstrip("/")
         origin = request.headers.get("Origin")
         referer = request.headers.get("Referer")
-        if origin and origin != expected_origin:
-            return fail("Origen o formato no permitido.", 403)
-        if not origin and referer:
+        if origin:
+            parsed_origin = urlparse(origin)
+            if parsed_origin.scheme not in {"http", "https"} or parsed_origin.netloc != request.host:
+                return fail("Origen o formato no permitido.", 403)
+        elif referer:
             parsed_ref = urlparse(referer)
-            ref_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
-            if ref_origin != expected_origin:
+            if parsed_ref.scheme not in {"http", "https"} or parsed_ref.netloc != request.host:
                 return fail("Origen o formato no permitido.", 403)
         if not request.is_json:
             return fail("Origen o formato no permitido.", 403)

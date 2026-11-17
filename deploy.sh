@@ -35,7 +35,7 @@ echo -e "${GREEN}[+] Directorio del proyecto: ${APP_DIR}${NC}"
 echo -e "\n${BLUE}[1/7] Instalando paquetes del sistema...${NC}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y git python3 python3-pip python3-venv mariadb-server nginx curl ufw
+apt-get install -y git python3 python3-pip python3-venv mariadb-server nginx openssl curl ufw
 
 # 3. Configuración del servicio MariaDB
 echo -e "\n${BLUE}[2/7] Configurando base de datos MariaDB...${NC}"
@@ -111,13 +111,31 @@ systemctl daemon-reload
 systemctl enable --now ammunation.service
 systemctl restart ammunation.service
 
-# 7. Configurar Nginx (Reverse Proxy + Vulnerabilidad de Servidor)
-echo -e "\n${BLUE}[6/7] Configurando Nginx con vulnerabilidad de servidor controlada...${NC}"
+# 7. Configurar Nginx (Reverse Proxy + HTTPS + Vulnerabilidad de Servidor)
+echo -e "\n${BLUE}[6/7] Configurando Nginx (HTTP/HTTPS) con vulnerabilidad de servidor controlada...${NC}"
+SERVER_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "127.0.0.1")
+
+mkdir -p /etc/nginx/ssl
+if [ ! -f /etc/nginx/ssl/ammunation.crt ] || [ ! -f /etc/nginx/ssl/ammunation.key ]; then
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+        -keyout /etc/nginx/ssl/ammunation.key \
+        -out /etc/nginx/ssl/ammunation.crt \
+        -subj "/C=SV/ST=SanSalvador/L=AntiguoCuscatlan/O=AmmuNation/CN=${SERVER_IP}"
+    chmod 600 /etc/nginx/ssl/ammunation.key
+fi
+
 cat << 'EOF' > /etc/nginx/sites-available/ammunation
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
     server_name _;
+
+    ssl_certificate /etc/nginx/ssl/ammunation.crt;
+    ssl_certificate_key /etc/nginx/ssl/ammunation.key;
+
+    client_max_body_size 5M;
 
     # VULNERABILIDAD CONTROLADA A NIVEL DE SERVIDOR:
     # 1. Se expone la firma y versión exacta del servidor web.
@@ -141,19 +159,30 @@ ln -sf /etc/nginx/sites-available/ammunation /etc/nginx/sites-enabled/
 nginx -t
 systemctl restart nginx
 
-# 8. Configurar Firewall (UFW)
-echo -e "\n${BLUE}[7/7] Configurando Firewall (UFW)...${NC}"
-ufw allow OpenSSH
+# 8. Endurecimiento de SSH y Configuración de Firewall (UFW)
+echo -e "\n${BLUE}[7/7] Configurando Firewall (UFW) y ocultando servicios internos...${NC}"
+if [ -f /etc/ssh/sshd_config ]; then
+    grep -q "^DebianBanner" /etc/ssh/sshd_config && \
+        sed -i 's/^DebianBanner.*/DebianBanner no/' /etc/ssh/sshd_config || \
+        echo "DebianBanner no" >> /etc/ssh/sshd_config
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+fi
+
+ufw --force reset
+ufw default deny incoming
+ufw default allow outgoing
+ufw deny 22/tcp
 ufw allow 80/tcp
+ufw allow 443/tcp
 ufw --force enable
 
 # Resumen Final
-SERVER_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "localhost")
 echo -e "\n${GREEN}====================================================${NC}"
 echo -e "${GREEN}   ¡DESPLIEGUE COMPLETADO CON ÉXITO!              ${NC}"
 echo -e "${GREEN}====================================================${NC}"
 echo -e "Tu aplicación está disponible en:"
-echo -e " 👉 ${YELLOW}http://${SERVER_IP}/${NC}"
+echo -e " 👉 HTTP:  ${YELLOW}http://${SERVER_IP}/${NC}"
+echo -e " 👉 HTTPS: ${YELLOW}https://${SERVER_IP}/${NC}"
 echo -e "\nCredenciales iniciales:"
 echo -e " • Administrador: ${GREEN}admin${NC} / ${GREEN}Admin2026!${NC}"
 echo -e " • Vendedor:      ${GREEN}vendedor1${NC} / ${GREEN}Vendedor2026!${NC}"
