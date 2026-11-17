@@ -50,8 +50,12 @@ export function createStore(storage) {
 
   function persist() {
     try {
-      const lines = cart.map(({ id, quantity }) => ({ id, quantity }));
-      storage?.setItem(storageKey, JSON.stringify({ cart: lines }));
+      if (!cart.length) {
+        storage?.removeItem(storageKey);
+      } else {
+        const lines = cart.map(({ id, quantity }) => ({ id, quantity }));
+        storage?.setItem(storageKey, JSON.stringify({ cart: lines }));
+      }
     } catch {
       // La demo sigue operativa en memoria si el navegador bloquea el almacenamiento.
     }
@@ -62,8 +66,12 @@ export function createStore(storage) {
     get count() {
       return cart.reduce((sum, line) => sum + line.quantity, 0);
     },
+    clear() {
+      cart = [];
+      persist();
+    },
     changeQuantity(id, delta) {
-      const item = products.get(id);
+      const item = products.get(id) ?? items.find(entry => entry.id === id);
       if (!item || ![-1, 1].includes(delta)) return false;
 
       const current = cart.find(line => line.id === id)?.quantity ?? 0;
