@@ -143,7 +143,7 @@ async function openPage(focus = false) {
   if (page === "comprobante" && id && user) {
     main.innerHTML = head("Pedidos / Servicio", "Cargando comprobante", "Consultando pedido…");
     try {
-      const result = await request(`orders/${id}`);
+      const result = await request(`orders/${encodeURIComponent(id)}`);
       if (version !== routeVersion) return;
       // Si la factura no estaba en la lista local, la añadimos para renderizarla
       const existingIdx = orders.findIndex(o => o.id === result.order.id);
@@ -316,7 +316,7 @@ document.addEventListener("click", async event => {
     if (!confirm("¿Seguro que deseas eliminar esta arma del catálogo de Ammu-Nation?")) return;
     button.disabled = true;
     try {
-      await request(`admin/productos/${deleteWeaponId}`, "DELETE");
+      await request(`admin/productos/${encodeURIComponent(deleteWeaponId)}`, "DELETE");
       announce("Arma eliminada del catálogo.");
       // Recargar catálogo actualizado
       const catalogData = await request("catalog");
@@ -424,7 +424,7 @@ main.addEventListener("submit", async event => {
       go(`#comprobante/${order.id}`);
     } else {
       const id = form.dataset.order;
-      const { order } = await request(`orders/${id}`, "PATCH", data);
+      const { order } = await request(`orders/${encodeURIComponent(id)}`, "PATCH", data);
       orders = orders.map(entry => entry.id === id ? order : entry);
 
       if (form.isConnected) {

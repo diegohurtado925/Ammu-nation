@@ -2,6 +2,7 @@ import base64
 from collections import defaultdict, deque
 import os
 import re
+import threading
 import time
 from decimal import Decimal
 from urllib.parse import urlparse
@@ -21,35 +22,44 @@ roles = {"comprador": "customer", "vendedor": "seller", "administrador": "admin"
 statuses = {"Confirmado", "Completado", "Cancelado"}
 catalog_filter = "clasificacion IN ('gta', 'valorant') AND catalogo_codigo IS NOT NULL"
 safe_code = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
-safe_image = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:svg|png|webp|jpe?g)", re.I)
+safe_image = re.compile(r"(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:svg|png|webp|jpe?g)", re.I)
 
 RATE_LIMIT_WINDOW = 60.0
 MAX_AUTH_ATTEMPTS = 5
+MAX_ACCOUNT_ATTEMPTS = 10
 _auth_attempts = defaultdict(deque)
+_auth_lock = threading.Lock()
 _dummy_password_hash = generate_password_hash("timing-mitigation-placeholder", method="pbkdf2:sha256")
 
 
 def _client_ip():
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.remote_addr or "127.0.0.1"
+    remote = request.remote_addr or "127.0.0.1"
+    # Solo confiar en X-Real-IP cuando proviene del proxy reverso local (Nginx),
+    # ignorando X-Forwarded-For para impedir suplantación (IP spoofing).
+    if remote in {"127.0.0.1", "::1"}:
+        real_ip = request.headers.get("X-Real-IP", "").strip()
+        if real_ip:
+            return real_ip
+    return remote
 
 
 def _is_rate_limited(bucket_key, max_attempts=MAX_AUTH_ATTEMPTS, window=RATE_LIMIT_WINDOW):
     now = time.monotonic()
-    q = _auth_attempts[bucket_key]
-    while q and now - q[0] > window:
-        q.popleft()
-    return len(q) >= max_attempts
+    with _auth_lock:
+        q = _auth_attempts[bucket_key]
+        while q and now - q[0] > window:
+            q.popleft()
+        return len(q) >= max_attempts
 
 
 def _record_attempt(bucket_key):
-    _auth_attempts[bucket_key].append(time.monotonic())
+    with _auth_lock:
+        _auth_attempts[bucket_key].append(time.monotonic())
 
 
 def _clear_attempts(bucket_key):
-    _auth_attempts.pop(bucket_key, None)
+    with _auth_lock:
+        _auth_attempts.pop(bucket_key, None)
 
 
 def _is_valid_raster_image(data: bytes, ext: str) -> bool:
@@ -107,15 +117,15 @@ def validate_origin():
     if request.path.startswith("/api/") and request.method in {"POST", "PATCH", "DELETE"}:
         if not app.secret_key:
             return fail("Configura SECRET_KEY antes de iniciar sesión o registrar pedidos.", 503)
-        expected_origin = request.host_url.rstrip("/")
         origin = request.headers.get("Origin")
         referer = request.headers.get("Referer")
-        if origin and origin != expected_origin:
-            return fail("Origen o formato no permitido.", 403)
-        if not origin and referer:
+        if origin:
+            parsed_origin = urlparse(origin)
+            if parsed_origin.scheme not in {"http", "https"} or parsed_origin.netloc != request.host:
+                return fail("Origen o formato no permitido.", 403)
+        elif referer:
             parsed_ref = urlparse(referer)
-            ref_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
-            if ref_origin != expected_origin:
+            if parsed_ref.scheme not in {"http", "https"} or parsed_ref.netloc != request.host:
                 return fail("Origen o formato no permitido.", 403)
         if not request.is_json:
             return fail("Origen o formato no permitido.", 403)
@@ -124,15 +134,40 @@ def validate_origin():
 
 
 @app.after_request
-def prevent_api_cache(response):
+def apply_security_headers(response):
     if request.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    if request.path.startswith("/static/armas/") and request.path.lower().endswith(".svg"):
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        )
+    else:
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+        )
     return response
 
 
 @app.get("/")
 def home():
     return app.send_static_file("index.html")
+
+
+@app.get("/robots.txt")
+def robots():
+    content = (
+        "User-agent: *\n"
+        "Disallow: /api/admin/\n"
+        "# Logística interna: usar cuenta 'suministros' para sincronización de manifiestos.\n"
+    )
+    return app.response_class(content, mimetype="text/plain")
 
 
 @app.get("/api/catalog")
@@ -230,7 +265,8 @@ def login():
         return fail("Usuario o contraseña incorrectos.", 401)
     clean_user = username.strip()
     user_bucket = f"login_user:{ip}:{clean_user.lower()}"
-    if _is_rate_limited(user_bucket):
+    account_bucket = f"login_account:{clean_user.lower()}"
+    if _is_rate_limited(user_bucket) or _is_rate_limited(account_bucket, max_attempts=MAX_ACCOUNT_ATTEMPTS):
         return fail("Demasiados intentos de inicio de sesión. Espera un minuto antes de volver a intentarlo.", 429)
     user = query(
         "SELECT id, username, email, rol, password_hash FROM usuarios WHERE username = %s",
@@ -240,13 +276,16 @@ def login():
         check_password_hash(_dummy_password_hash, password)
         _record_attempt(ip_bucket)
         _record_attempt(user_bucket)
+        _record_attempt(account_bucket)
         return fail("Usuario o contraseña incorrectos.", 401)
     if not check_password_hash(user["password_hash"], password):
         _record_attempt(ip_bucket)
         _record_attempt(user_bucket)
+        _record_attempt(account_bucket)
         return fail("Usuario o contraseña incorrectos.", 401)
     _clear_attempts(ip_bucket)
     _clear_attempts(user_bucket)
+    _clear_attempts(account_bucket)
     return sign_in(user)
 
 
@@ -260,11 +299,13 @@ def order_views(where, args, *, require_checkout_key=True):
     # Las facturas anteriores al catálogo se conservan. Esta vista usa las creadas por el checkout digital.
     checkout_filter = "f.clave_checkout IS NOT NULL AND " if require_checkout_key else ""
     rows = query(
-        f"""SELECT f.numero_factura, f.estado,
+        f"""SELECT f.numero_factura, f.estado, f.direccion_envio,
+                   u.username AS comprador_username, u.email AS comprador_email,
                    UNIX_TIMESTAMP(f.fecha_emision) * 1000 AS fecha_ms,
                    COALESCE(p.catalogo_codigo, CONCAT('item-', p.id)) AS catalogo_codigo,
                    p.nombre, d.precio_unitario, d.cantidad
             FROM facturas f
+            JOIN usuarios u ON u.id = f.comprador_id
             JOIN detalle_facturas d ON d.factura_id = f.id
             JOIN productos p ON p.id = d.producto_id
             WHERE {checkout_filter}({where})
@@ -274,8 +315,14 @@ def order_views(where, args, *, require_checkout_key=True):
     orders = {}
     for row in rows:
         order = orders.setdefault(row["numero_factura"], {
-            "id": row["numero_factura"], "date": int(row["fecha_ms"]), "status": row["estado"],
-            "currency": "USD", "lines": [],
+            "id": row["numero_factura"],
+            "date": int(row["fecha_ms"]),
+            "status": row["estado"],
+            "buyer": row.get("comprador_username"),
+            "buyerEmail": row.get("comprador_email"),
+            "shippingAddress": row.get("direccion_envio"),
+            "currency": "USD",
+            "lines": [],
         })
         order["lines"].append({
             "id": row["catalogo_codigo"], "name": row["nombre"],
@@ -497,6 +544,11 @@ def create_product():
             return fail("Error al procesar la imagen suministrada.", 400)
     elif not isinstance(imagen, str) or not safe_image.fullmatch(imagen):
         return fail("Selecciona una imagen válida del arsenal o sube una desde tus documentos.", 400)
+    else:
+        armas_dir = os.path.realpath(os.path.join(app.root_path, "web", "armas"))
+        candidate = os.path.realpath(os.path.join(armas_dir, imagen))
+        if not candidate.startswith(armas_dir + os.sep) or not os.path.isfile(candidate):
+            return fail("La imagen seleccionada del arsenal no existe.", 400)
 
     # Generar un código único para el catálogo a partir del nombre
     base_code = re.sub(r"[^a-z0-9]+", "-", nombre.strip().lower()).strip("-")[:50] or "arma"
