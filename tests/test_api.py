@@ -147,6 +147,48 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(res.json["order"]["id"], "INV-2026-0001")
         views_mock.assert_called_once_with("f.numero_factura = %s", ("INV-2026-0001",), require_checkout_key=False)
 
+    def test_xff_spoofing_cannot_bypass_login_rate_limit(self):
+        with patch("app.query", return_value=None):
+            for idx in range(5):
+                res = self.client.post(
+                    "/api/login",
+                    json={"username": "admin", "password": "wrong"},
+                    headers={"X-Forwarded-For": f"10.0.0.{idx + 1}"},
+                )
+                self.assertEqual(res.status_code, 401)
+            blocked = self.client.post(
+                "/api/login",
+                json={"username": "admin", "password": "wrong"},
+                headers={"X-Forwarded-For": "10.0.0.99"},
+            )
+            self.assertEqual(blocked.status_code, 429)
+
+    def test_security_headers_and_robots_hardening(self):
+        with self.client.get("/") as res:
+            self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(res.headers.get("X-Frame-Options"), "DENY")
+            self.assertIn("default-src 'self'", res.headers.get("Content-Security-Policy", ""))
+
+        with self.client.get("/static/armas/placeholder.svg") as svg_res:
+            self.assertEqual(svg_res.status_code, 200)
+            self.assertIn("sandbox", svg_res.headers.get("Content-Security-Policy", ""))
+
+        with self.client.get("/robots.txt") as robots_res:
+            self.assertEqual(robots_res.status_code, 200)
+            self.assertNotIn(b"/boveda/", robots_res.data)
+            self.assertNotIn(b"/api/orders/", robots_res.data)
+
+    def test_nonexistent_or_traversal_preset_image_rejected(self):
+        with patch("app.current_user", return_value={"id": 1, "role": "admin"}):
+            for bad_img in ("no_existe.png", "a..b.png", "../index.html"):
+                res = self.client.post("/api/admin/productos", json={
+                    "nombre": "Arma Prueba",
+                    "precio": "100.00",
+                    "clasificacion": "gta",
+                    "imagen": bad_img,
+                })
+                self.assertEqual(res.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()
