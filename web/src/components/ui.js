@@ -15,6 +15,6 @@ export function art(item, large = false) {
 }
 
 export function head(label, title, intro) {
-  return `<div class="page-head"><span class="eyebrow">${label}</span><h1>${title}</h1><p>${intro}</p></div>`;
+  return `<div class="page-head"><span class="eyebrow">${escapeText(label)}</span><h1>${escapeText(title)}</h1><p>${escapeText(intro)}</p></div>`;
 }
 
