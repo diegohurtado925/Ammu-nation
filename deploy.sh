@@ -35,41 +35,13 @@ echo -e "${GREEN}[+] Directorio del proyecto: ${APP_DIR}${NC}"
 echo -e "\n${BLUE}[1/8] Instalando paquetes del sistema...${NC}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y git python3 python3-pip python3-venv mariadb-server nginx vsftpd openssl curl ufw
+apt-get install -y git python3 python3-pip python3-venv docker.io docker-compose-v2 nginx vsftpd openssl curl ufw
 
-# 3. Configuración del servicio MariaDB (estrictamente local)
-echo -e "\n${BLUE}[2/8] Configurando base de datos MariaDB (solo localhost)...${NC}"
-if [ -f /etc/mysql/mariadb.conf.d/50-server.cnf ]; then
-    if grep -qE "^#?\s*bind-address" /etc/mysql/mariadb.conf.d/50-server.cnf; then
-        sed -i 's/^#\?\s*bind-address.*/bind-address = 127.0.0.1/' /etc/mysql/mariadb.conf.d/50-server.cnf
-    else
-        echo "bind-address = 127.0.0.1" >> /etc/mysql/mariadb.conf.d/50-server.cnf
-    fi
-fi
-systemctl enable --now mariadb
-systemctl restart mariadb
+systemctl enable --now docker
+usermod -aG docker "${REAL_USER}" || true
 
-DB_NAME="ammunation_db"
-DB_USER="ammunation_user"
-DB_PASS="AmmuNationPass2026!"
-
-mariadb -e "CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mariadb -e "CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS}';"
-mariadb -e "GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost';"
-mariadb -e "FLUSH PRIVILEGES;"
-
-# 4. Cargar esquema inicial SQL
-echo -e "\n${BLUE}[3/8] Cargando esquema inicial y datos semilla...${NC}"
-if [ -f "${APP_DIR}/db/schema.sql" ]; then
-    mariadb -u "${DB_USER}" -p"${DB_PASS}" "${DB_NAME}" < "${APP_DIR}/db/schema.sql"
-    echo -e "${GREEN}[✓] Esquema cargado exitosamente.${NC}"
-else
-    echo -e "${RED}[!] Archivo db/schema.sql no encontrado.${NC}"
-    exit 1
-fi
-
-# 5. Configurar entorno virtual de Python y dependencias
-echo -e "\n${BLUE}[4/8] Configurando entorno virtual de Python y dependencias...${NC}"
+# 3. Configurar entorno virtual de Python, dependencias y variables de entorno
+echo -e "\n${BLUE}[2/8] Configurando entorno virtual de Python y variables de entorno...${NC}"
 cd "${APP_DIR}"
 
 # Asegurar permisos correctos en el directorio del proyecto
@@ -79,6 +51,11 @@ chmod 750 "${APP_DIR}"
 sudo -u "${REAL_USER}" python3 -m venv "${APP_DIR}/.venv"
 sudo -u "${REAL_USER}" "${APP_DIR}/.venv/bin/pip" install --upgrade pip
 sudo -u "${REAL_USER}" "${APP_DIR}/.venv/bin/pip" install -r "${APP_DIR}/requirements.txt" gunicorn
+
+DB_NAME="ammunation_db"
+DB_USER="ammunation_user"
+DB_PASS="AmmuNationPass2026!"
+DB_ROOT_PASS="AmmuNationRoot2026!"
 
 # Crear archivo .env con SECRET_KEY criptográficamente aleatoria (evita falsificación de cookies)
 GENERATED_SECRET_KEY=$("${APP_DIR}/.venv/bin/python" -c "import secrets; print(secrets.token_hex(32))")
@@ -90,6 +67,7 @@ MYSQL_PORT=3306
 MYSQL_DB=${DB_NAME}
 MYSQL_USER=${DB_USER}
 MYSQL_PASSWORD=${DB_PASS}
+MYSQL_ROOT_PASSWORD=${DB_ROOT_PASS}
 SECRET_KEY=${GENERATED_SECRET_KEY}
 SESSION_COOKIE_SECURE=1
 EOF
@@ -103,12 +81,27 @@ else
     else
         echo "SESSION_COOKIE_SECURE=1" >> "${APP_DIR}/.env"
     fi
+    if grep -qE "^MYSQL_ROOT_PASSWORD=$" "${APP_DIR}/.env"; then
+        sed -i "s/^MYSQL_ROOT_PASSWORD=.*/MYSQL_ROOT_PASSWORD=${DB_ROOT_PASS}/" "${APP_DIR}/.env"
+    elif ! grep -q "^MYSQL_ROOT_PASSWORD=" "${APP_DIR}/.env"; then
+        echo "MYSQL_ROOT_PASSWORD=${DB_ROOT_PASS}" >> "${APP_DIR}/.env"
+    fi
 fi
 chown "${REAL_USER}:${REAL_USER}" "${APP_DIR}/.env"
 chmod 600 "${APP_DIR}/.env"
 
-# Ejecutar migración de catálogo
-echo -e "${YELLOW}[i] Ejecutando migración de catálogo...${NC}"
+# 4. Levantar base de datos MySQL 8.4 en contenedor Docker (estrictamente local)
+echo -e "\n${BLUE}[3/8] Levantando base de datos MySQL 8.4 con Docker Compose (solo localhost)...${NC}"
+if [ ! -f "${APP_DIR}/db/schema.sql" ]; then
+    echo -e "${RED}[!] Archivo db/schema.sql no encontrado.${NC}"
+    exit 1
+fi
+
+docker compose -f "${APP_DIR}/compose.yaml" --env-file "${APP_DIR}/.env" up -d --wait
+echo -e "${GREEN}[✓] Contenedor MySQL listo y esquema inicial disponible.${NC}"
+
+# 5. Ejecutar migración de catálogo
+echo -e "\n${BLUE}[4/8] Ejecutando migración de catálogo...${NC}"
 sudo -u "${REAL_USER}" "${APP_DIR}/.venv/bin/python" -c "from db.migrate import migrate; migrate()"
 
 # 6. Configurar Systemd para Gunicorn (1 worker multi-hilo para compartir rate limiting en memoria)
@@ -116,7 +109,8 @@ echo -e "\n${BLUE}[5/8] Configurando servicio Systemd (Gunicorn)...${NC}"
 cat << EOF > /etc/systemd/system/ammunation.service
 [Unit]
 Description=Ammu-Nation Flask Application
-After=network.target mariadb.service
+After=network.target docker.service
+Wants=docker.service
 
 [Service]
 User=${REAL_USER}
